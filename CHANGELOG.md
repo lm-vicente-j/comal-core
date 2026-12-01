@@ -5,13 +5,15 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.7.3` does not establish
+The repository has no release tags. Package version `0.7.4` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Display the Comal Core icon above the project title in the README.
 
 - fast-check 4.11.0 properties for monetary precision, recipe costs, physical
   closing snapshots, customer balances and collections across jornadas (#60).

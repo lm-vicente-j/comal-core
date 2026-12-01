@@ -1,3 +1,5 @@
+<img src="./app/icon.svg" width="64" height="64" alt="">
+
 # Comal Core
 
 Comal Core is a point-of-sale application for food businesses with one location.
