@@ -110,7 +110,7 @@ test("pending pagination does not reclaim focus after an outside click", async (
         await next.focus();
         await next.press("Enter");
         await expect(next).toBeDisabled();
-        await page.getByRole("img", { name: "Comal Core logo" }).click();
+        await page.getByRole("heading", { name: "Comal Core", exact: true }).click();
         await expect(nav).toContainText("Página 2 de 3");
         await expect(next).toBeEnabled();
         await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");

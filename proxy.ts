@@ -5,5 +5,5 @@ import { authConfig } from "@/app/auth.config";
 export default NextAuth(authConfig).auth;
 
 export const config = {
-  matcher: "/((?!api|_next/static|_next/image|icon.svg).*)",
+  matcher: "/((?!api|_next/static|_next/image|icon\\.svg$|favicon\\.ico$).*)",
 };
