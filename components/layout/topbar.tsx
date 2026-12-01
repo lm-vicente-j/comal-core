@@ -42,7 +42,7 @@ export default function Topbar({ userName, mobileJornada }: { userName: string; 
   return (
     <div className='z-20 flex flex-row justify-between h-16 lg:h-20 w-full bg-white font-rounded shadow-sm'>
       <div className='flex flex-row text-2xl lg:text-4xl font-extrabold text-gray-900 '>
-        <Image className='m-4 lg:m-5 w-8 h-8 lg:w-10 lg:h-10' width="50" height="50" src="/icon.svg" alt='Comal Core logo' />
+        <Image className='m-4 lg:m-5 w-8 h-8 lg:w-10 lg:h-10' width="50" height="50" src="/icon.svg" alt="" />
         <h1 className='flex items-center justify-center '>Comal&nbsp;<span className='text-orange-500'>Core</span></h1>
       </div>
       <div className='mr-3 flex items-center lg:hidden'>

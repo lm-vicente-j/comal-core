@@ -148,7 +148,7 @@ export default function LoginExperience({ setupAvailable }: { setupAvailable: bo
     <main className="flex min-h-dvh flex-col items-center bg-white pt-6 font-rounded text-[#241712] sm:justify-center sm:bg-gray-100 sm:py-8">
       <section className="mx-auto w-full max-w-md bg-white px-8 pb-6 sm:rounded-xl sm:p-8">
         <div className="mb-4 flex items-center justify-center gap-3 sm:mb-6">
-          <Image className="hidden sm:block" src="/icon.svg" width={42} height={42} alt="Comal Core logo" />
+          <Image className="hidden sm:block" src="/icon.svg" width={42} height={42} alt="" />
           <h1 className="text-center text-[clamp(1.625rem,8vw,1.875rem)] font-bold sm:text-2xl">Comal&nbsp;<span className="text-orange-500">Core</span>&nbsp; | Login</h1>
         </div>
 
