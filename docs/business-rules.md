@@ -21,7 +21,7 @@ storage and conversion boundaries.
 | Debt / fiado      | Sale assigned to a customer for later full collection                             |
 | Cash cut          | Expected cash and transfers for a jornada. Only cash has a counted closing amount |
 | Pool              | Savings deposits minus withdrawals                                                |
-| Goal contribution | Progress assigned to a savings goal, independent of pool movements                |
+| Goal movement | Signed reservation change within the business savings balance |
 
 ## 1. Authentication and authorization
 
@@ -300,9 +300,11 @@ The cut separates direct sales from debt collections to count each receipt once:
   are PAID. `debtors.collectedBy` identifies the employee who collected the debt.
 - Only CASH and TRANSFER methods count on their respective sides. A null method
   is excluded.
-- Expenses and salaries belong to the jornada open when registered.
-- Savings deposits move cash from the drawer to the pool. Withdrawals reduce
-  the pool balance only.
+- Drawer-funded expenses and salaries belong to the open jornada when registered.
+  Savings-funded expenses carry no drawer jornada.
+- Savings deposits reduce drawer cash, and returns to the drawer increase it.
+  Spending from savings reduces the pool and records a CASH expense without
+  charging the drawer.
 
 ```text
 expected cash =
@@ -312,6 +314,7 @@ expected cash =
   - cash expenses
   - cash salary payments
   - savings deposits
+  + savings returned to this drawer
   + accepted handover differences
 
 closing difference = counted cash - expected cash
@@ -329,8 +332,8 @@ informational figures. Neither changes expected cash/transfers.
 
 Cash example: 500 opening + 300 sales + 80 collections - 50 expenses - 40
 salaries - 100 deposits = 690 expected. Counting 650 gives -40.
-A subsequent 20 withdrawal reduces the savings balance by 20 and leaves the
-expected cash at 690.
+Spending 20 from savings reduces the savings balance and leaves expected cash at
+690; returning 20 to the drawer increases expected cash to 710.
 Transfer example: 200 sales + 60 collections - 30 expenses - 100 salaries = 130.
 
 A debt granted in jornada 1 and collected in jornada 2 adds money to jornada 2.
@@ -506,28 +509,55 @@ search uses a separate paginated picker and waits 300 ms after changes.
 
 Source: [savings.ts](../lib/actions/savings.ts).
 
-Pool balance is total DEPOSIT amounts minus WITHDRAW amounts. Deposits require
-the `savings.deposit` capability; withdrawals and goal management are owner-only.
-Movements require an OPEN jornada and a positive amount in safe integer cents.
-Withdrawals exceeding the queried pool balance fail. Each movement records
-employee and jornada.
-Recent movements use the shared page/pageSize contract, ordered by timestamp
-and ID descending. Pool totals remain independent of the visible page.
+Total savings equals `DEPOSIT` movements minus `WITHDRAW` movements. Goal
+balances are the signed sums of their `savings_goal_movement` rows, and
+available savings equals total savings minus all goal balances. Allocations
+cannot create money or draw from another goal's reserve.
 
-The owner creates goals with a nonblank name, positive target and optional deadline
-or description. Cancellation sets CANCELLED. Targets and contributions must be
-positive integer cents. An ACTIVE goal becomes COMPLETED when the total reaches
-its target.
-Displayed progress is capped at 100%. Goal deadlines are displayed in UTC to
-preserve their calendar date.
+| Operation | Savings effect | Drawer effect | Expense effect |
+| --- | --- | --- | --- |
+| Apartar dinero | Increases the selected reserve and total savings | Decreases the open jornada's expected cash | None |
+| Asignar a meta | Moves available money into a goal; total unchanged | None | None |
+| Usar ahorro | Decreases the selected reserve and total savings | None | Creates one CASH bill with no jornada, funded by savings |
+| Devolver a caja | Decreases the selected reserve and total savings | Increases expected cash in the receiving open jornada | None |
+| Cancel an active goal | Releases its remaining balance into available savings | None | None |
 
-Contributions are independent of pool money: they neither withdraw it nor
-require a jornada. Only `ACTIVE` goals accept contributions or edits, and goals
-or contributions have no delete or reversal action.
+All amounts must be positive safe-integer cents, capped at
+100,000,000,000,000 per operation. Spending requires a nonblank purpose up to
+200 characters; notes reject NUL and isolated UTF-16 surrogates. The created bill
+records only the operational purpose so private goal names stay inside
+owner-only savings history.
 
-Pool balance validation and movement insertion execute together inside a
-transaction serialized by PostgreSQL advisory locks, preventing concurrent
-withdrawals from overdrawing the savings pool.
+Drawer deposits and returns require an OPEN jornada; allocations, spending and
+goal cancellations do not. Deposits cannot exceed expected drawer cash, and
+withdrawals or allocations cannot exceed the selected source balance. Cumulative
+pool, drawer and expense totals must stay within the safe integer range.
+
+The owner manages goals, allocations, spending and returns. Operators with
+`savings.deposit` can deposit drawer cash into available savings without
+reading balances or goals. User attribution comes from the authenticated session
+and is omitted from savings history.
+
+Each operation carries a UUID `requestId`. `saveMovement` and `addContribution`
+accept an optional `requestId` for caller-managed retries and generate a new
+UUID when omitted. Mutations acquire the savings pool advisory lock and check
+for an existing receipt: identical retries return success without writing again,
+while changed inputs with the same ID fail. Savings-funded and drawer-funded
+expenses share an expense-ledger advisory lock so aggregate bill bounds serialize
+across both sources. Drawer operations lock the open jornada before the savings
+pool, and linked movement, goal, expense and status updates commit atomically.
+
+Goal progress combines the remaining reserved balance and amounts spent for that
+goal, capped at 100%; returned funds reduce progress. Status updates automatically
+to `COMPLETED` when progress reaches the target. Cancelled goals reject all new
+operations. Goals require a nonblank name up to 80 characters, a positive target
+and an optional description or deadline (displayed in UTC). Completed goals
+cannot be edited or cancelled. Lists and embedded goal pickers use the shared
+pagination contract, while summary balances include all rows.
+
+`operationDetails` stores versioned operation receipts, `balanceChangeCents`
+tracks signed goal changes, and `fundingStatus` tracks goal state. See
+[Savings ledger](database.md#savings-ledger) for table and receipt details.
 
 ## 10. Statistics and reports (beta)
 

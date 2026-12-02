@@ -3,6 +3,7 @@
 import z from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { randomUUID } from "node:crypto";
+import { readNetSavingsCashOut } from "@/lib/savings-accounting";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
 import { auth } from "../auth";
@@ -136,8 +137,8 @@ async function checkPaidJornadaSafeBounds(
         tx.bill.aggregate({ where: { jornadaId, payment_method: paymentMethod }, _sum: { amountCents: true } }),
         tx.salary.aggregate({ where: { jornadaId, payment_method: paymentMethod }, _sum: { amountCents: true } }),
         paymentMethod === "CASH"
-            ? tx.savings_movement.aggregate({ where: { jornadaId, type: "DEPOSIT" }, _sum: { amountCents: true } })
-            : Promise.resolve({ _sum: { amountCents: null } }),
+            ? readNetSavingsCashOut(tx, jornadaId)
+            : Promise.resolve(BigInt(0)),
         checkPaidEmployeeSafeBounds(tx, jornadaId, employeeDeltas),
     ]);
     if (!empSafe) return false;
@@ -150,7 +151,7 @@ async function checkPaidJornadaSafeBounds(
         + (methodDebtAgg._sum.amountCents ?? BigInt(0))
         - (methodBillsAgg._sum.amountCents ?? BigInt(0))
         - (methodSalariesAgg._sum.amountCents ?? BigInt(0))
-        - (depositsAgg._sum.amountCents ?? BigInt(0));
+        - depositsAgg;
     if (!isSafeBigInt(nextExpected)) return false;
 
     return true;

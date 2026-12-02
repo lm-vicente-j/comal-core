@@ -27,7 +27,7 @@ export const E2E = {
 async function main() {
     await prisma.$executeRaw`TRUNCATE TABLE "cash_count" RESTART IDENTITY CASCADE`;
     await prisma.$transaction([
-        prisma.goal_contribution.deleteMany(),
+        prisma.savings_goal_movement.deleteMany(),
         prisma.savings_goal.deleteMany(),
         prisma.savings_movement.deleteMany(),
         prisma.debtors.deleteMany(),

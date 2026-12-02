@@ -1,66 +1,57 @@
-"use server"
-import prisma from "../prisma";
-import type { Prisma } from "../../app/generated/prisma/client";
-import { acquireSavingsPoolLock, lockOpenJornada } from "../ticket-reservations";
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { Prisma } from "@/app/generated/prisma/client";
+import prisma from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { isAdmin } from "@/lib/permissions";
+import { canCurrentUser } from "@/lib/server-permissions";
 import { revalidatePath } from "next/cache";
-import { auth } from "../auth";
-import { isAdmin } from "../permissions";
-import { canCurrentUser } from "../server-permissions";
-import { isCalendarDate, toBusinessCalendarDate } from "../analytics";
-import { toSafeInteger } from "@/lib/scaled-values";
-import { actionFail, actionOk, type ActionResult } from "../action-result";
+import { acquireExpenseLedgerLock, acquireSavingsPoolLock, lockOpenJornada } from "@/lib/ticket-reservations";
+import { actionFail, actionOk, type ActionResult } from "@/lib/action-result";
 import { createPaginationSchema, getPaginationMeta, getPaginationOffset, escapeListSearch, type PaginationOptions } from "@/lib/pagination";
+import { isCalendarDate, toBusinessCalendarDate } from "@/lib/analytics";
+import { toSafeInteger } from "@/lib/scaled-values";
+import { getJornadaCashSummary } from "@/lib/jornada-cash";
+import { readSavingsBalance } from "@/lib/savings-accounting";
+import { decodeSavingsReceipt, encodeSavingsReceipt, goalSavingsTotals, MAX_SAVINGS_AMOUNT, sameSavingsOperation, SAVINGS_OPERATION_TYPES, savingsOperationSchema, savingsReceiptPrefix, savingsCashDelta, type SavingsOperation, type SavingsOperationInput, type SavingsReceipt } from "@/lib/savings-ledger";
 import { z } from "zod";
-import { paidSalesForJornadaWhere } from "../jornada-cash";
 
-const INT4_MAX = 2_147_483_647;
-const MAX_MONETARY_AMOUNT = 100_000_000_000_000;
-const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
-const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
-
+const MAX_MONETARY_AMOUNT = MAX_SAVINGS_AMOUNT;
+const roundMoney = toSafeInteger;
 function isValidInt4Id(value: unknown): value is number {
-    return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= INT4_MAX;
+    return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
 }
-
-function isSafeBigInt(value: bigint): boolean {
-    return value >= MIN_SAFE_BIGINT && value <= MAX_SAFE_BIGINT;
+function refreshSavings() {
+    revalidatePath("/admin/savings");
+    revalidatePath("/admin/jornada");
+    revalidatePath("/expenses");
+    revalidatePath("/admin/reports");
+    revalidatePath("/admin/statistics");
+    revalidatePath("/(dashboard)", "layout");
 }
-
-function roundMoney(value: number): number {
-    return toSafeInteger(value);
-}
-
 
 export async function getPoolBalance() {
     const session = await auth();
     if (!session?.user || !isAdmin(session.user.role)) return { balance: 0, deposited: 0, withdrawn: 0 };
-
-    return readPoolBalance(prisma);
+    const balance = await prisma.$transaction(tx => readSavingsBalance(tx), { isolationLevel: "RepeatableRead" });
+    return { balance: balance.balance, deposited: balance.deposited, withdrawn: balance.withdrawn };
 }
 
-async function readPoolBalanceRaw(db: Prisma.TransactionClient) {
-    const [deposits, withdraws] = await Promise.all([
-        db.savings_movement.aggregate({
-            where: { type: "DEPOSIT" },
-            _sum: { amountCents: true }
-        }),
-        db.savings_movement.aggregate({
-            where: { type: "WITHDRAW" },
-            _sum: { amountCents: true }
-        })
-    ]);
-
-    const deposited = deposits._sum.amountCents ?? BigInt(0);
-    const withdrawn = withdraws._sum.amountCents ?? BigInt(0);
-    return { balance: deposited - withdrawn, deposited, withdrawn };
+export async function getSavingsOverview() {
+    const session = await auth();
+    if (!session?.user) return actionFail("UNAUTHENTICATED" as const);
+    if (!isAdmin(session.user.role)) return actionFail("FORBIDDEN" as const);
+    try {
+        return await prisma.$transaction(async tx => {
+            const balance = await readSavingsBalance(tx);
+            const jornada = await tx.jornada.findFirst({ where: { status: "OPEN" }, select: { id: true, openingAmountCents: true } });
+            const cash = jornada ? (await getJornadaCashSummary(jornada.id, toSafeInteger(jornada.openingAmountCents), tx)).expectedCash : null;
+            return actionOk({ ...balance, cash, jornadaId: jornada?.id ?? null });
+        }, { isolationLevel: "RepeatableRead" });
+    } catch { return actionFail("No se pudieron cargar los saldos de ahorro." as const); }
 }
-
-async function readPoolBalance(db: Prisma.TransactionClient) {
-    const raw = await readPoolBalanceRaw(db);
-    const deposited = roundMoney(toSafeInteger(raw.deposited));
-    const withdrawn = roundMoney(toSafeInteger(raw.withdrawn));
-    return { balance: toSafeInteger(BigInt(deposited) - BigInt(withdrawn)), deposited, withdrawn };
-}
+export type SavingsOverview = Extract<Awaited<ReturnType<typeof getSavingsOverview>>, { success: true }>["data"];
 
 export async function getRecentMovements(options: PaginationOptions = {}) {
     const session = await auth();
@@ -70,154 +61,166 @@ export async function getRecentMovements(options: PaginationOptions = {}) {
     if (!parsed.success) return actionFail("INVALID_INPUT" as const);
     try {
         return await prisma.$transaction(async tx => {
-            const where: Prisma.savings_movementWhereInput = parsed.data.search ? { description: { contains: escapeListSearch(parsed.data.search), mode: "insensitive" } } : {};
-            const total = await tx.savings_movement.count({ where });
-            const meta = getPaginationMeta(total, parsed.data);
-            const movements = await tx.savings_movement.findMany({ where, skip: getPaginationOffset(meta), take: meta.pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { users: { select: { name: true } } } });
-            return actionOk({ ...meta, items: movements.map(m => ({ id: m.id, amount: toSafeInteger(m.amountCents), type: m.type, description: m.description, createdAt: m.createdAt, userName: m.users?.name ?? "Sin nombre" })) });
+            const search = `%${escapeListSearch(parsed.data.search)}%`;
+            const union = Prisma.sql`
+                SELECT 'm:' || id AS id, "amountCents", "balanceDirection"::text AS kind, "operationDetails" AS details, "createdAt"
+                FROM savings_movement
+                UNION ALL
+                SELECT 'c:' || id AS id, ABS("balanceChangeCents"), 'ALLOCATION' AS kind, "operationDetails" AS details, "createdAt"
+                FROM savings_goal_movement
+                WHERE ("operationDetails" LIKE ${savingsReceiptPrefix("assign") + '%'} OR "operationDetails" LIKE ${savingsReceiptPrefix("release") + '%'})
+                `;
+            const filtered = parsed.data.search ? Prisma.sql`
+                SELECT id, "amountCents", kind, details, "createdAt"
+                FROM (
+                    SELECT ledger.*, substring(details FROM '^comal-savings-v1/[^/]+/[^/]+/(.*)$')::jsonb AS receipt
+                    FROM (${union}) ledger
+                ) decoded
+                WHERE COALESCE(receipt ->> 'note', details, '') ILIKE ${search}
+                    OR COALESCE(receipt ->> 'goalName', '') ILIKE ${search}
+            ` : union;
+            const [count] = await tx.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*) AS total FROM (${filtered}) ledger`;
+            const meta = getPaginationMeta(toSafeInteger(count.total), parsed.data);
+            const rows = await tx.$queryRaw<Array<{ id: string; amountCents: bigint; kind: string; details: string | null; createdAt: Date }>>`
+                SELECT * FROM (${filtered}) ledger ORDER BY "createdAt" DESC, id DESC OFFSET ${getPaginationOffset(meta)} LIMIT ${meta.pageSize}`;
+            return actionOk({ ...meta, items: rows.map(row => {
+                const receipt = decodeSavingsReceipt(row.details);
+                const type = receipt?.type ?? (row.kind === "DEPOSIT" ? "deposit" : "spend");
+                const goalName = receipt?.goalName ?? null;
+                const bucket = goalName ?? "Ahorro disponible";
+                return { id: row.id, amount: toSafeInteger(row.amountCents), type, goalId: receipt?.goalId ?? null, goalName,
+                    from: type === "deposit" ? "Caja de la jornada" : type === "assign" ? "Ahorro disponible" : bucket,
+                    to: type === "return" ? "Caja de la jornada" : type === "spend" ? "Gasto del ahorro" : type === "release" ? "Ahorro disponible" : bucket,
+                    note: receipt?.note ?? row.details ?? "", createdAt: row.createdAt };
+            }) });
         }, { isolationLevel: "RepeatableRead" });
-    } catch (error) { console.error(error); return actionFail("QUERY_FAILED" as const); }
+    } catch { return actionFail("QUERY_FAILED" as const); }
 }
 
-export async function saveMovement(
-    amount: number,
-    type: "DEPOSIT" | "WITHDRAW",
-    description?: string
-): Promise<ActionResult> {
-    const session = await auth();
-    if (!session?.user) return actionFail("PERMISSION DENIED");
-    const canOwnerManage = isAdmin(session.user.role);
-    const canDeposit = await canCurrentUser("savings.deposit");
-    if (!canOwnerManage && !canDeposit) return actionFail("PERMISSION DENIED");
-
-    const registeredBy = Number(session.user.id);
-    if (!isValidInt4Id(registeredBy)) {
-        return actionFail("PERMISSION DENIED");
-    }
-
-    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) {
-        return actionFail("Monto inválido");
-    }
-    const normalizedAmount = roundMoney(amount);
-    if (!Number.isFinite(normalizedAmount) || normalizedAmount < 1 || normalizedAmount > MAX_MONETARY_AMOUNT) {
-        return actionFail("Monto inválido");
-    }
-
-    if (type !== "DEPOSIT" && type !== "WITHDRAW") {
-        return actionFail("Tipo de movimiento inválido");
-    }
-    if (type === "WITHDRAW" && !canOwnerManage) return actionFail("FORBIDDEN");
-    if (type === "DEPOSIT" && !canDeposit) return actionFail("FORBIDDEN");
-
-    if (description !== undefined && description !== null && typeof description !== "string") {
-        return actionFail("Descripción inválida");
-    }
-
-    try {
-        const amountBig = BigInt(normalizedAmount);
-        const result = await prisma.$transaction(async (tx): Promise<ActionResult> => {
-            const jornadaActiva = await lockOpenJornada(tx);
-            if (!jornadaActiva) return actionFail("NO_OPEN_JORNADA");
-
-            await acquireSavingsPoolLock(tx);
-
-            const poolRaw = await readPoolBalanceRaw(tx);
-            if (type === "WITHDRAW") {
-                if (amountBig > poolRaw.balance) {
-                    return actionFail("Saldo insuficiente en el pool");
-                }
-                const nextWithdrawn = poolRaw.withdrawn + amountBig;
-                const nextBalance = poolRaw.balance - amountBig;
-                if (!isSafeBigInt(nextWithdrawn) || !isSafeBigInt(nextBalance)) {
-                    return actionFail("Monto inválido");
-                }
-            } else {
-                const nextDeposited = poolRaw.deposited + amountBig;
-                const nextBalance = poolRaw.balance + amountBig;
-                if (!isSafeBigInt(nextDeposited) || !isSafeBigInt(nextBalance)) {
-                    return actionFail("Monto inválido");
-                }
-
-                const [
-                    jornadaRow,
-                    cashSalesAgg,
-                    cashDebtAgg,
-                    cashBillsAgg,
-                    cashSalariesAgg,
-                    jornadaDepositsAgg,
-                ] = await Promise.all([
-                    tx.jornada.findUnique({ where: { id: jornadaActiva.id }, select: { openingAmountCents: true } }),
-                    tx.sales.aggregate({
-                        where: { ...paidSalesForJornadaWhere(jornadaActiva.id), status: "PAID", debtors: { is: null }, payment_method: "CASH" },
-                        _sum: { totalCents: true },
-                    }),
-                    tx.debtors.aggregate({
-                        where: { paidJornadaId: jornadaActiva.id, status: "PAID", sales: { status: "PAID", payment_method: "CASH" } },
-                        _sum: { amountCents: true },
-                    }),
-                    tx.bill.aggregate({ where: { jornadaId: jornadaActiva.id, payment_method: "CASH" }, _sum: { amountCents: true } }),
-                    tx.salary.aggregate({ where: { jornadaId: jornadaActiva.id, payment_method: "CASH" }, _sum: { amountCents: true } }),
-                    tx.savings_movement.aggregate({ where: { jornadaId: jornadaActiva.id, type: "DEPOSIT" }, _sum: { amountCents: true } }),
-                ]);
-
-                const nextSavingsOut = (jornadaDepositsAgg._sum.amountCents ?? BigInt(0)) + amountBig;
-                const nextExpectedCash = (jornadaRow?.openingAmountCents ?? BigInt(0))
-                    + (cashSalesAgg._sum.totalCents ?? BigInt(0))
-                    + (cashDebtAgg._sum.amountCents ?? BigInt(0))
-                    - (cashBillsAgg._sum.amountCents ?? BigInt(0))
-                    - (cashSalariesAgg._sum.amountCents ?? BigInt(0))
-                    - nextSavingsOut;
-
-                if (!isSafeBigInt(nextSavingsOut) || !isSafeBigInt(nextExpectedCash)) {
-                    return actionFail("Monto inválido");
-                }
-            }
-
-            await tx.savings_movement.create({
-                data: {
-                    amountCents: amountBig,
-                    type,
-                    description: description?.trim() ? description.trim() : null,
-                    registered_by: registeredBy,
-                    jornadaId: jornadaActiva.id
-                }
-            });
-            return actionOk();
-        });
-        if (!result.success) return result;
-
-        revalidatePath("/admin/savings");
-        revalidatePath("/(dashboard)", "layout");
-        revalidatePath("/admin/jornada");
-        return actionOk();
-    } catch {
-        return actionFail("INTERNAL ERROR");
-    }
-}
-
-
-export async function getGoalsWithProgress(options: PaginationOptions<{ status?: string }> = {}) {
+export async function getGoalsWithProgress(options: PaginationOptions<{ status?: string; goalId?: number }> = {}) {
     const session = await auth();
     if (!session?.user) return actionFail("UNAUTHENTICATED" as const);
     if (!isAdmin(session.user.role)) return actionFail("FORBIDDEN" as const);
-    const parsed = createPaginationSchema({ filters: z.object({ status: z.enum(["ACTIVE", "inactive", "all"]).optional() }).strict(), sortFields: [] }).safeParse(options);
+    const parsed = createPaginationSchema({ filters: z.object({ status: z.enum(["ACTIVE", "inactive", "all", "open"]).optional(), goalId: z.number().int().min(1).max(2147483647).optional() }).strict(), sortFields: [] }).safeParse(options);
     if (!parsed.success) return actionFail("INVALID_INPUT" as const);
     const status = parsed.data.filters.status ?? "ACTIVE";
-    const where: Prisma.savings_goalWhereInput = { ...(status === "all" ? {} : status === "inactive" ? { status: { in: ["COMPLETED", "CANCELLED"] } } : { status: "ACTIVE" }), ...(parsed.data.search ? { OR: [{ name: { contains: escapeListSearch(parsed.data.search), mode: "insensitive" } }, { description: { contains: escapeListSearch(parsed.data.search), mode: "insensitive" } }] } : {}) };
+    const where: Prisma.savings_goalWhereInput = {
+        ...(parsed.data.filters.goalId !== undefined ? { id: parsed.data.filters.goalId } : {}),
+        ...(status === "all" ? {} : status === "open" ? { fundingStatus: { not: "CANCELLED" } } : status === "inactive" ? { fundingStatus: { in: ["COMPLETED", "CANCELLED"] } } : { fundingStatus: "ACTIVE" }),
+        ...(parsed.data.search ? { OR: [{ name: { contains: escapeListSearch(parsed.data.search), mode: "insensitive" } }, { description: { contains: escapeListSearch(parsed.data.search), mode: "insensitive" } }] } : {}),
+    };
     try {
         return await prisma.$transaction(async tx => {
             const total = await tx.savings_goal.count({ where });
             const meta = getPaginationMeta(total, parsed.data);
-            const goals = await tx.savings_goal.findMany({ where, skip: getPaginationOffset(meta), take: meta.pageSize, orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "desc" }], include: { contributions: { select: { amountCents: true } } } });
-            return actionOk({ ...meta, items: goals.map(g => {
-                const current = toSafeInteger(g.contributions.reduce((sum, c) => sum + c.amountCents, BigInt(0)));
-                const target = roundMoney(toSafeInteger(g.targetAmountCents));
-                return { id: g.id, name: g.name, targetAmount: target, currentAmount: current, deadline: g.deadline, status: g.status, description: g.description, createdAt: g.createdAt, progressPercent: target > 0 ? Math.min(100, (current / target) * 100) : 0 };
+            const goals = await tx.savings_goal.findMany({ where, skip: getPaginationOffset(meta), take: meta.pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { movements: { select: { balanceChangeCents: true, operationDetails: true } } } });
+            return actionOk({ ...meta, items: goals.map(goal => {
+                const amounts = goalSavingsTotals(goal.movements);
+                const targetAmount = toSafeInteger(goal.targetAmountCents);
+                return { id: goal.id, name: goal.name, targetAmount, currentAmount: amounts.balance, balance: amounts.balance, spent: amounts.spent,
+                    deadline: goal.deadline, fundingStatus: goal.fundingStatus, description: goal.description, createdAt: goal.createdAt,
+                    progressPercent: Math.min(100, (amounts.balance + amounts.spent) / targetAmount * 100) };
             }) });
         }, { isolationLevel: "RepeatableRead" });
-    } catch (error) { console.error(error); return actionFail("QUERY_FAILED" as const); }
+    } catch { return actionFail("QUERY_FAILED" as const); }
 }
 
+async function executeSavingsOperation(operation: SavingsOperation, userId: number): Promise<ActionResult> {
+    try {
+        const result = await prisma.$transaction(async tx => {
+            // All drawer operations acquire the jornada lock before the pool lock.
+            const jornada = operation.type === "deposit" || operation.type === "return" ? await lockOpenJornada(tx) : null;
+            await acquireSavingsPoolLock(tx);
+            const prefixes = SAVINGS_OPERATION_TYPES.map(type => savingsReceiptPrefix(type, operation.requestId));
+            const [priorMovement, priorContribution] = await Promise.all([
+                tx.savings_movement.findFirst({ where: { OR: prefixes.map(prefix => ({ operationDetails: { startsWith: prefix } })) }, select: { operationDetails: true } }),
+                tx.savings_goal_movement.findFirst({ where: { OR: prefixes.map(prefix => ({ operationDetails: { startsWith: prefix } })) }, select: { operationDetails: true } }),
+            ]);
+            const prior = decodeSavingsReceipt(priorMovement?.operationDetails ?? priorContribution?.operationDetails);
+            if (prior) return sameSavingsOperation(prior, operation) ? actionOk() : actionFail("La solicitud ya se usó para otro movimiento.");
+            if ((operation.type === "deposit" || operation.type === "return") && !jornada) return actionFail("NO_OPEN_JORNADA");
+            const pool = await readSavingsBalance(tx);
+            const goal = operation.goalId === null ? null : await tx.savings_goal.findUnique({ where: { id: operation.goalId }, include: { movements: { select: { balanceChangeCents: true, operationDetails: true } } } });
+            if (operation.goalId !== null && !goal) return actionFail("Meta no encontrada");
+            if (goal?.fundingStatus === "CANCELLED") return actionFail("La meta está cancelada.");
+            const goalTotals = goal ? goalSavingsTotals(goal.movements) : null;
+            if (goalTotals && goalTotals.balance < 0) throw new Error("INCONSISTENT_GOAL_BALANCE");
+            const sourceBalance = operation.type === "assign" || operation.goalId === null ? pool.available : goalTotals!.balance;
+            if (operation.type !== "deposit" && operation.amount > sourceBalance) return actionFail("Saldo insuficiente en el ahorro de origen.");
+            if (jornada) {
+                const row = await tx.jornada.findUniqueOrThrow({ where: { id: jornada.id }, select: { openingAmountCents: true } });
+                const cash = await getJornadaCashSummary(jornada.id, toSafeInteger(row.openingAmountCents), tx);
+                if (operation.type === "deposit" && operation.amount > cash.expectedCash) return actionFail("Saldo insuficiente en caja.");
+                toSafeInteger(BigInt(cash.expectedCash) + BigInt(savingsCashDelta(operation.type, operation.amount)));
+            }
+            const amountBig = BigInt(operation.amount);
+            toSafeInteger(BigInt(pool.deposited) + (operation.type === "deposit" ? amountBig : BigInt(0)));
+            toSafeInteger(BigInt(pool.withdrawn) + (operation.type === "spend" || operation.type === "return" ? amountBig : BigInt(0)));
+            let expenseId: number | null = null;
+            if (operation.type === "spend") {
+                await acquireExpenseLedgerLock(tx);
+                const allExpenses = await tx.bill.aggregate({ _sum: { amountCents: true } });
+                toSafeInteger((allExpenses._sum.amountCents ?? BigInt(0)) + amountBig);
+                const expense = await tx.bill.create({ data: {
+                    amountCents: amountBig, category: "Ahorros", description: operation.note,
+                    date: toBusinessCalendarDate(), registered_by: userId, payment_method: "CASH", jornadaId: null,
+                } });
+                expenseId = expense.id;
+            }
+            const receipt: SavingsReceipt = { ...operation, goalName: goal?.name ?? null, expenseId };
+            const encoded = encodeSavingsReceipt(receipt);
+            if (operation.type !== "assign") {
+                await tx.savings_movement.create({ data: { amountCents: amountBig, balanceDirection: operation.type === "deposit" ? "DEPOSIT" : "WITHDRAW", operationDetails: encoded, registered_by: userId, jornadaId: jornada?.id ?? null } });
+            }
+            if (goal) {
+                const delta = operation.type === "deposit" || operation.type === "assign" ? amountBig : -amountBig;
+                await tx.savings_goal_movement.create({ data: { goalId: goal.id, balanceChangeCents: delta, operationDetails: encoded } });
+                const current = BigInt(goalTotals!.balance) + delta;
+                const spent = BigInt(goalTotals!.spent) + (operation.type === "spend" ? amountBig : BigInt(0));
+                toSafeInteger(current + spent);
+                await tx.savings_goal.update({ where: { id: goal.id }, data: { fundingStatus: current + spent >= goal.targetAmountCents ? "COMPLETED" : "ACTIVE" } });
+            }
+            // Throwing here rolls back every linked write, including the expense.
+            await readSavingsBalance(tx);
+            return actionOk();
+        }, { maxWait: 10000, timeout: 30000 });
+        if (result.success) refreshSavings();
+        return result;
+    } catch (error) {
+        console.error("Savings operation failed", error);
+        return actionFail("No se pudo registrar el movimiento de ahorro.");
+    }
+}
+
+export async function performSavingsOperation(input: SavingsOperationInput): Promise<ActionResult> {
+    const session = await auth();
+    if (!session?.user || !isAdmin(session.user.role) || !isValidInt4Id(Number(session.user.id))) return actionFail("PERMISSION DENIED");
+    const parsed = savingsOperationSchema.safeParse(input);
+    if (!parsed.success) return actionFail("Datos inválidos", { fieldErrors: z.flattenError(parsed.error).fieldErrors });
+    return executeSavingsOperation(parsed.data, Number(session.user.id));
+}
+
+export async function saveMovement(amount: number, type: "DEPOSIT" | "WITHDRAW", description?: string, requestId: string = randomUUID()): Promise<ActionResult> {
+    const session = await auth();
+    if (!session?.user || !isValidInt4Id(Number(session.user.id))) return actionFail("PERMISSION DENIED");
+    if (!isAdmin(session.user.role) && !(await canCurrentUser("savings.deposit"))) return actionFail("PERMISSION DENIED");
+    if (type === "WITHDRAW" && !isAdmin(session.user.role)) return actionFail("FORBIDDEN");
+    if (type !== "DEPOSIT" && type !== "WITHDRAW") return actionFail("Tipo de movimiento inválido");
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_MONETARY_AMOUNT) return actionFail("Monto inválido");
+    if (description !== undefined && typeof description !== "string") return actionFail("Descripción inválida");
+    const parsed = savingsOperationSchema.safeParse({ requestId, type: type === "DEPOSIT" ? "deposit" : "spend", amount, note: description?.trim() || (type === "WITHDRAW" ? "Uso de ahorros" : "") });
+    if (!parsed.success) return actionFail("Datos inválidos");
+    return executeSavingsOperation(parsed.data, Number(session.user.id));
+}
+
+export async function addContribution(goalId: number, amount: number, note?: string, requestId: string = randomUUID()): Promise<ActionResult> {
+    const session = await auth();
+    if (!session?.user || !isAdmin(session.user.role)) return actionFail("PERMISSION DENIED");
+    if (!isValidInt4Id(goalId)) return actionFail("ID de meta inválido");
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_MONETARY_AMOUNT) return actionFail("Monto inválido");
+    if (note !== undefined && typeof note !== "string") return actionFail("Nota inválida");
+    return performSavingsOperation({ requestId, type: "assign", goalId, amount, note });
+}
 function parseGoalDeadline(deadline: unknown): Date | null | undefined {
     if (deadline === undefined || deadline === null) return null;
 
@@ -306,30 +309,29 @@ export async function saveGoal(data: {
 
         if (isUpdate) {
             const txResult = await prisma.$transaction(async (tx): Promise<ActionResult> => {
+                await acquireSavingsPoolLock(tx);
                 await tx.$executeRaw`SELECT id FROM savings_goal WHERE id = ${data.id!} FOR UPDATE`;
                 const existing = await tx.savings_goal.findUnique({
                     where: { id: data.id! },
-                    select: { id: true, status: true },
+                    select: { id: true, fundingStatus: true },
                 });
                 if (!existing) {
                     return actionFail("Meta no encontrada");
                 }
-                if (existing.status !== "ACTIVE") {
+                if (existing.fundingStatus !== "ACTIVE") {
                     return actionFail("Solo se pueden editar metas activas");
                 }
 
-                const sum = await tx.goal_contribution.aggregate({
-                    where: { goalId: data.id! },
-                    _sum: { amountCents: true },
-                });
-                const currentTotal = roundMoney(toSafeInteger(sum._sum.amountCents ?? 0));
+                const movements = await tx.savings_goal_movement.findMany({ where: { goalId: data.id! }, select: { balanceChangeCents: true, operationDetails: true } });
+                const totals = goalSavingsTotals(movements);
+                const currentTotal = toSafeInteger(BigInt(totals.balance) + BigInt(totals.spent));
                 const nextStatus = currentTotal >= normalizedTarget ? "COMPLETED" : "ACTIVE";
 
                 await tx.savings_goal.update({
                     where: { id: data.id! },
                     data: {
                         ...payload,
-                        status: nextStatus,
+                        fundingStatus: nextStatus,
                     },
                 });
                 return actionOk();
@@ -353,113 +355,23 @@ export async function saveGoal(data: {
 
 export async function cancelGoal(id: number): Promise<ActionResult> {
     const session = await auth();
-    if (!session?.user || !isAdmin(session.user.role)) {
-        return actionFail("PERMISSION DENIED");
-    }
-
-    if (!isValidInt4Id(id)) {
-        return actionFail("ID de meta inválido");
-    }
-
+    if (!session?.user || !isAdmin(session.user.role) || !isValidInt4Id(Number(session.user.id))) return actionFail("PERMISSION DENIED");
+    if (!isValidInt4Id(id)) return actionFail("ID de meta inválido");
     try {
-        const txResult = await prisma.$transaction(async (tx): Promise<ActionResult> => {
-            await tx.$executeRaw`SELECT id FROM savings_goal WHERE id = ${id} FOR UPDATE`;
-            const goal = await tx.savings_goal.findUnique({
-                where: { id },
-                select: { id: true, status: true },
-            });
-            if (!goal) {
-                return actionFail("Meta no encontrada");
+        const result = await prisma.$transaction(async tx => {
+            await acquireSavingsPoolLock(tx);
+            const goal = await tx.savings_goal.findUnique({ where: { id }, include: { movements: { select: { balanceChangeCents: true, operationDetails: true } } } });
+            if (!goal) return actionFail("Meta no encontrada");
+            if (goal.fundingStatus !== "ACTIVE") return actionFail("Solo se pueden cancelar metas activas");
+            const totals = goalSavingsTotals(goal.movements);
+            if (totals.balance > 0) {
+                await tx.savings_goal_movement.create({ data: { goalId: id, balanceChangeCents: -BigInt(totals.balance), operationDetails: encodeSavingsReceipt({ requestId: randomUUID(), type: "release", amount: totals.balance, goalId: id, goalName: goal.name, note: "Cancelación de la meta", expenseId: null }) } });
             }
-            if (goal.status !== "ACTIVE") {
-                return actionFail("Solo se pueden cancelar metas activas");
-            }
-
-            await tx.savings_goal.update({
-                where: { id },
-                data: { status: "CANCELLED" }
-            });
+            await tx.savings_goal.update({ where: { id }, data: { fundingStatus: "CANCELLED" } });
+            await readSavingsBalance(tx);
             return actionOk();
         });
-
-        if (!txResult.success) {
-            return txResult;
-        }
-
-        revalidatePath("/admin/savings");
-        return actionOk();
-    } catch {
-        return actionFail("INTERNAL ERROR");
-    }
-}
-
-
-export async function addContribution(
-    goalId: number,
-    amount: number,
-    note?: string
-): Promise<ActionResult> {
-    const session = await auth();
-    if (!session?.user || !isAdmin(session.user.role)) {
-        return actionFail("PERMISSION DENIED");
-    }
-
-    if (!isValidInt4Id(goalId)) {
-        return actionFail("ID de meta inválido");
-    }
-
-    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) {
-        return actionFail("Monto inválido");
-    }
-    const normalizedAmount = roundMoney(amount);
-    if (!Number.isFinite(normalizedAmount) || normalizedAmount < 1 || normalizedAmount > MAX_MONETARY_AMOUNT) {
-        return actionFail("Monto inválido");
-    }
-
-    if (note !== undefined && note !== null && typeof note !== "string") {
-        return actionFail("Nota inválida");
-    }
-
-    try {
-        const txResult = await prisma.$transaction(async (tx): Promise<ActionResult> => {
-            await tx.$executeRaw`SELECT id FROM savings_goal WHERE id = ${goalId} FOR UPDATE`;
-            const goal = await tx.savings_goal.findUnique({ where: { id: goalId } });
-            if (!goal) {
-                return actionFail("Meta no encontrada");
-            }
-            if (goal.status !== "ACTIVE") {
-                return actionFail("Solo se pueden abonar metas activas");
-            }
-
-            await tx.goal_contribution.create({
-                data: { goalId, amountCents: BigInt(normalizedAmount), note: note?.trim() ? note.trim() : null }
-            });
-
-            const sum = await tx.goal_contribution.aggregate({
-                where: { goalId },
-                _sum: { amountCents: true }
-            });
-
-            const total = roundMoney(toSafeInteger(sum._sum.amountCents ?? 0));
-            const target = roundMoney(toSafeInteger(goal.targetAmountCents));
-
-            if (total >= target) {
-                await tx.savings_goal.update({
-                    where: { id: goalId },
-                    data: { status: "COMPLETED" }
-                });
-            }
-
-            return actionOk();
-        });
-
-        if (!txResult.success) {
-            return txResult;
-        }
-
-        revalidatePath("/admin/savings");
-        return actionOk();
-    } catch {
-        return actionFail("INTERNAL ERROR");
-    }
+        if (result.success) refreshSavings();
+        return result;
+    } catch { return actionFail("No se pudo cancelar la meta."); }
 }

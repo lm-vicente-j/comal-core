@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createRequestId } from "@/lib/client-request-id";
 import {
   closeJornada,
   exportCashCountHistory,
@@ -267,6 +268,7 @@ function Today({
                         string,
                         number,
                       ],
+                      ["Devoluciones de ahorros", stats.savingsIn] as [string, number],
                     ]
                   : []),
                 ...(stats.handoverAdjustment
@@ -442,12 +444,24 @@ function SavingsDeposit() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
+  const requestId = useRef<string | null>(null);
+  const submitting = useRef(false);
+  function resetDeposit() {
+    requestId.current = null;
+    setSaved(false);
+    setAmount("");
+    setDescription("");
+    setError("");
+  }
   async function deposit() {
+    if (submitting.current) return;
     const cents = parseCents(amount);
     if (cents === null || cents <= 0) {
       setError("Ingresa un monto válido mayor que cero.");
       return;
     }
+    submitting.current = true;
+    requestId.current ??= createRequestId();
     setLoading(true);
     setError("");
     try {
@@ -455,6 +469,7 @@ function SavingsDeposit() {
         cents,
         "DEPOSIT",
         description.trim() || undefined,
+        requestId.current,
       );
       if (result.success) setSaved(true);
       else
@@ -466,6 +481,7 @@ function SavingsDeposit() {
     } catch {
       setError("No se pudo conectar. Intenta de nuevo.");
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   }
@@ -483,8 +499,7 @@ function SavingsDeposit() {
           if (!loading) {
             setOpen(next);
             if (!next) {
-              setSaved(false);
-              setError("");
+              resetDeposit();
             }
           }
         }}
@@ -525,7 +540,7 @@ function SavingsDeposit() {
                 Descripción (opcional)
                 <Input
                   id="savings-deposit-description"
-                  maxLength={1000}
+                  maxLength={200}
                   value={description}
                   disabled={loading}
                   onChange={(e) => setDescription(e.target.value)}
@@ -545,9 +560,7 @@ function SavingsDeposit() {
                 onClick={(e) => {
                   e.preventDefault();
                   setOpen(false);
-                  setSaved(false);
-                  setAmount("");
-                  setDescription("");
+                  resetDeposit();
                 }}
               >
                 Listo

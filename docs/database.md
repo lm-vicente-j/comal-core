@@ -54,9 +54,9 @@ development singleton reuses its Prisma client across page refreshes.
 | `salary`                 | User, amount/date, period description (up to 65 characters), payment method and required jornada                                                                          |
 | `jornada`                | Opening/closing users and times, status, opening/expected/counted cash and expected transfers                                                                             |
 | `cash_count`             | Append-only opening/interim/handover/closing count, participant snapshots, cutoff, idempotency key, expected cash, difference, tolerance and cash summary                |
-| `savings_movement`       | DEPOSIT/WITHDRAW amount, registering user and optional jornada                                                                                                            |
-| `savings_goal`           | Target, deadline, status and contributions                                                                                                                                |
-| `goal_contribution`      | Goal contribution. Deleted when its parent goal is deleted                                                                                                                |
+| `savings_movement`       | DEPOSIT/WITHDRAW amount (`balanceDirection`), versioned `operationDetails`, registering user and optional jornada |
+| `savings_goal`           | Target, deadline, funding status and reservation movements                                                                                                                                |
+| `savings_goal_movement` | Signed reservation movement. Deleted when its parent goal is deleted                                                                                                                |
 | `setting`                | Shared key/value configuration with key primary key and update time                                                                                                       |
 
 Many domain foreign keys use NoAction behavior. A referenced product may not
@@ -209,7 +209,7 @@ allowed for each field.
 
 Indexes cover sale jornada and customer/date, sale item sale/product, debt
 customer/status and creation/collection jornadas, bill/salary jornada, jornada
-status/open time, savings jornada/date and contribution goal. A partial unique
+status/open time, savings jornada/date and `savings_goal_movement` `goalId`. A partial unique
 index (`jornada_one_open_idx`) allows at most one `OPEN` jornada at a time.
 
 `cash_count` stores denomination quantities as JSON and all monetary snapshots
@@ -267,3 +267,34 @@ When using `prisma db push` for tests, also apply the custom SQL;
 
 `prisma/migrations/` records schema history.
 [CHANGELOG.md](../CHANGELOG.md) records application changes.
+
+## Savings ledger
+
+Savings data uses `savings_movement`, `savings_goal` and `savings_goal_movement`,
+alongside `bill.jornadaId` for savings-funded expenses.
+
+| Field | Role |
+| --- | --- |
+| `savings_movement.amountCents` | Positive amount entering or leaving savings; internal allocations write no pool movement |
+| `savings_movement.balanceDirection` | `DEPOSIT` for incoming cash; `WITHDRAW` for money leaving savings. Receipts distinguish spending from drawer returns |
+| `savings_movement.operationDetails` | Versioned operation receipt with UUID, operation type, goal ID/name, purpose and optional expense ID |
+| `savings_movement.registered_by` | Authenticated user foreign key; omitted from savings history |
+| `savings_movement.jornadaId` | Source or receiving jornada for drawer deposits and returns; null for savings-funded expenses |
+| `savings_goal.fundingStatus` | `ACTIVE` or `COMPLETED` based on reserved plus spent money; `CANCELLED` when cancelled and released |
+| `savings_goal.movements` | Prisma relation to the goal's `savings_goal_movement` rows |
+| `savings_goal_movement.balanceChangeCents` | Signed reservation change: positive for allocation, negative for spending, return or release |
+| `savings_goal_movement.operationDetails` | Versioned receipt containing operation identity, links and optional note |
+| `bill.jornadaId` (savings expenses) | Null, so savings-funded bills do not deduct drawer cash; the receipt links the `bill.id` |
+
+Receipts use the format `comal-savings-v1/<type>/<requestId>/<json>`. Deposits,
+spending and drawer returns insert a `savings_movement` row; operations targeting
+a goal also insert a signed `savings_goal_movement` row, while allocations and
+cancellation releases insert only `savings_goal_movement`.
+
+Savings mutations serialize under PostgreSQL advisory lock namespace `290002`
+(`acquireSavingsPoolLock`) so receipt lookup, balance checks and ledger writes
+commit atomically. Savings-funded and drawer-funded expense creation also share
+advisory lock namespace `290003` (`acquireExpenseLedgerLock`) to enforce the
+global bill total limit. Request UUIDs and bill or goal links inside
+`operationDetails` are enforced by the application rather than unique columns or
+foreign keys.

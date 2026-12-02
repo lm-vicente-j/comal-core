@@ -94,7 +94,7 @@ differences adjust subsequent expected cash without changing the opening fund.
 Only active STAFF/SUPERVISOR accounts with PIN credentials may receive a handover.
 The owner retains opening, counting and closing authority regardless of custody;
 confirmation does not change either operator's session.
-Savings deposits reduce the expected cash. Withdrawals reduce the pool balance.
+Savings deposits reduce expected drawer cash, and returns to the drawer increase it. Spending from savings creates a CASH bill with a null `jornadaId`, reducing only savings. `readSavingsCashFlow` and `readNetSavingsCashOut` in `lib/savings-accounting.ts` calculate drawer cash flow for cuts and bounds checks. `operationDetails` stores versioned receipts with UUID idempotency keys and goal or expense links; see [Savings ledger](docs/database.md#savings-ledger).
 See [Business rules](docs/business-rules.md#5-jornadas-and-cash).
 
 ## Authentication, settings and UI

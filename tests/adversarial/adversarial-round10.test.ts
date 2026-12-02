@@ -376,7 +376,7 @@ describe("Adversarial Round 10 — Reproduction Tests (15 commits, Hydrogen audi
     it("F9a: addContribution must reject contributions to CANCELLED or COMPLETED goals", async () => {
         loginAs("ADMIN", adminId);
         const goal = await prisma.savings_goal.create({
-            data: { name: "Meta Cancelada", targetAmountCents: 50000, status: "CANCELLED" },
+            data: { name: "Meta Cancelada", targetAmountCents: 50000, fundingStatus: "CANCELLED" },
         });
 
         const res = await addContribution(goal.id, 10000, "Abono indebido");
@@ -387,7 +387,7 @@ describe("Adversarial Round 10 — Reproduction Tests (15 commits, Hydrogen audi
     it("F9b: cancelGoal must reject cancelling an already COMPLETED goal", async () => {
         loginAs("ADMIN", adminId);
         const goal = await prisma.savings_goal.create({
-            data: { name: "Meta Completada", targetAmountCents: 50000, status: "COMPLETED" },
+            data: { name: "Meta Completada", targetAmountCents: 50000, fundingStatus: "COMPLETED" },
         });
 
         const res = await cancelGoal(goal.id);
@@ -726,10 +726,11 @@ describe("Adversarial Round 10 — Reproduction Tests (15 commits, Hydrogen audi
             .toMatchObject({ success: false });
 
         // Lowering targetAmount below existing contributions auto-completes ACTIVE goal
-        await addContribution(created.id, 60000);
-        expect(await saveGoal({ id: created.id, name: "Meta Fecha ISO", targetAmount: 50000 })).toMatchObject({ success: true });
+        expect(await saveMovement(40000, "DEPOSIT", "Fund target reduction")).toMatchObject({ success: true });
+        expect(await addContribution(created.id, 40000)).toMatchObject({ success: true });
+        expect(await saveGoal({ id: created.id, name: "Meta Fecha ISO", targetAmount: 30000 })).toMatchObject({ success: true });
         const afterLower = await prisma.savings_goal.findUniqueOrThrow({ where: { id: created.id } });
-        expect(afterLower.status).toBe("COMPLETED");
+        expect(afterLower.fundingStatus).toBe("COMPLETED");
 
         // Editing a COMPLETED goal is rejected
         expect(await saveGoal({ id: created.id, name: "Editada", targetAmount: 200000 })).toMatchObject({ success: false });
@@ -744,10 +745,11 @@ describe("Adversarial Round 10 — Reproduction Tests (15 commits, Hydrogen audi
 
         await saveGoal({ name: "Meta Decimal", targetAmount: 80 });
         const g = await prisma.savings_goal.findFirstOrThrow({ where: { name: "Meta Decimal" } });
+        expect(await saveMovement(80, "DEPOSIT", "Fund exact-cent allocations")).toMatchObject({ success: true });
         await addContribution(g.id, 70);
         await addContribution(g.id, 10);
         const updated = await prisma.savings_goal.findUniqueOrThrow({ where: { id: g.id } });
-        expect(updated.status).toBe("COMPLETED");
+        expect(updated.fundingStatus).toBe("COMPLETED");
     });
 
     it("R2-3: saveProduct handles null, boolean price, duplicate/missing supplyID, zero quantityUsed, duplicate name, and deleteProduct shape", async () => {
@@ -876,7 +878,8 @@ describe("Adversarial Round 10 — Reproduction Tests (15 commits, Hydrogen audi
         expect(await addContribution(goal.id, 0.004)).toMatchObject({ success: false });
         expect(await saveGoal({ id: goal.id, name: "Meta Fecha TZ", targetAmount: 0.004 })).toMatchObject({ success: false });
 
-        // Goal progress accumulates exact cents
+        // Goal progress allocates exact cents from funded savings.
+        expect(await saveMovement(30, "DEPOSIT", "Fund progress")).toMatchObject({ success: true });
         await addContribution(goal.id, 10);
         await addContribution(goal.id, 20);
         const goalPage = await getGoalsWithProgress();

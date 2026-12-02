@@ -14,7 +14,7 @@ export async function hasBusinessData(db: Database = prisma): Promise<boolean> {
       EXISTS (SELECT 1 FROM public."salary") OR EXISTS (SELECT 1 FROM public."debtors") OR
       EXISTS (SELECT 1 FROM public."bill") OR EXISTS (SELECT 1 FROM public."sale_items") OR
       EXISTS (SELECT 1 FROM public."sale_item_consumptions") OR EXISTS (SELECT 1 FROM public."savings_movement") OR
-      EXISTS (SELECT 1 FROM public."savings_goal") OR EXISTS (SELECT 1 FROM public."goal_contribution")
+      EXISTS (SELECT 1 FROM public."savings_goal") OR EXISTS (SELECT 1 FROM public."savings_goal_movement")
     ) AS populated`;
   return rows[0]?.populated === true;
 }

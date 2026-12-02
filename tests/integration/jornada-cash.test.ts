@@ -71,8 +71,8 @@ describe("jornada cash cut", () => {
         await salary(80, "TRANSFER");
 
         // The deposit moves cash out of the drawer. The withdrawal comes from savings.
-        await prisma.savings_movement.create({ data: { amountCents: 3000, type: "DEPOSIT", registered_by: adminId, jornadaId: j1 } });
-        await prisma.savings_movement.create({ data: { amountCents: 1000, type: "WITHDRAW", registered_by: adminId, jornadaId: j1 } });
+        await prisma.savings_movement.create({ data: { amountCents: 3000, balanceDirection: "DEPOSIT", registered_by: adminId, jornadaId: j1 } });
+        await prisma.savings_movement.create({ data: { amountCents: 1000, balanceDirection: "WITHDRAW", registered_by: adminId, jornadaId: j1 } });
 
         const cash = await getJornadaCashSummary(j1, 50000);
         // 500 + sales (200 + 10) + debt C collected 40 - bill 30 - salary 60 - savings deposit 30

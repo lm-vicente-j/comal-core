@@ -23,6 +23,8 @@ import {
 import { PrismaPg } from "@prisma/adapter-pg"
 import "dotenv/config"
 import bcrypt from "bcryptjs"
+import { randomUUID } from "node:crypto"
+import { encodeSavingsReceipt } from "../lib/savings-ledger"
 import { databaseUrl } from "../lib/database-env"
 import { createPinLookupHash } from "../lib/auth-crypto"
 
@@ -246,7 +248,7 @@ async function main() {
   await prisma.supplies.deleteMany({})
   await prisma.bill.deleteMany({})
   await prisma.salary.deleteMany({})
-  await prisma.goal_contribution.deleteMany({})
+  await prisma.savings_goal_movement.deleteMany({})
   await prisma.savings_goal.deleteMany({})
   await prisma.savings_movement.deleteMany({})
   await prisma.jornada.deleteMany({})
@@ -667,6 +669,8 @@ async function main() {
   // We ensure the balance is ≥ 0 when inserting withdrawals.
   const savingsData: Prisma.savings_movementCreateManyInput[] = []
   let runningBalance = 0
+  let savingsExpenseId = cfg.BILLS + 1
+  const savingsExpenses: Prisma.billCreateManyInput[] = []
   for (let i = 1; i <= cfg.SAVINGS_MOVS; i++) {
     const j = jornadaRange[rand(0, jornadaRange.length - 1)]
     const wantsWithdraw = runningBalance > 50_000 && chance(0.35)
@@ -676,15 +680,21 @@ async function main() {
     const type = wantsWithdraw ? SavingsMovementType.WITHDRAW : SavingsMovementType.DEPOSIT
     runningBalance += type === SavingsMovementType.DEPOSIT ? amount : -amount
 
+    const createdAt = timeAgoDate(j.start, j.end)
+    const expenseId = wantsWithdraw ? savingsExpenseId++ : null
+    if (expenseId !== null) savingsExpenses.push({ id: expenseId, amountCents: amount, category: "Ahorros", description: "Uso del ahorro disponible", date: createdAt, registered_by: 1, jornadaId: null, payment_method: "CASH" })
     savingsData.push({
       id: i,
       amountCents: amount,
-      type,
-      description: type === "DEPOSIT" ? "Aporte de cierre de jornada" : "Retiro autorizado",
-      createdAt: timeAgoDate(j.start, j.end),
+      balanceDirection: type,
+      operationDetails: encodeSavingsReceipt({ requestId: randomUUID(), type: wantsWithdraw ? "spend" : "deposit", goalId: null, goalName: null, amount, note: wantsWithdraw ? "Uso del ahorro disponible" : "Reserva del negocio", expenseId }),
+      createdAt,
       registered_by: 1, // ADMIN
-      jornadaId: j.id,
+      jornadaId: wantsWithdraw ? null : j.id,
     })
+  }
+  for (let i = 0; i < savingsExpenses.length; i += 1000) {
+    await prisma.bill.createMany({ data: savingsExpenses.slice(i, i + 1000) })
   }
   for (let i = 0; i < savingsData.length; i += 1000) {
     await prisma.savings_movement.createMany({ data: savingsData.slice(i, i + 1000) })
@@ -701,34 +711,41 @@ async function main() {
       name: SAVINGS_GOAL_NAMES[(i - 1) % SAVINGS_GOAL_NAMES.length],
       targetAmountCents: target,
       deadline,
-      status: chance(0.1) ? GoalStatus.CANCELLED : (chance(0.3) ? GoalStatus.COMPLETED : GoalStatus.ACTIVE),
+      fundingStatus: chance(0.1) ? GoalStatus.CANCELLED : (chance(0.3) ? GoalStatus.COMPLETED : GoalStatus.ACTIVE),
       description: `Meta de ahorro generada para pruebas (#${i})`,
       createdAt: timeAgoDate(cfg.START_DATE, cfg.END_DATE),
     })
   }
   await prisma.savings_goal.createMany({ data: goalsData })
 
-  const contribsData: Prisma.goal_contributionCreateManyInput[] = []
+  const contribsData: Prisma.savings_goal_movementCreateManyInput[] = []
   let cId = 1
+  let availableSavings = runningBalance
   for (const g of goalsData) {
+    if (g.fundingStatus === GoalStatus.CANCELLED) continue
+    let allocated = 0
     const num = cfg.CONTRIB_PER_GOAL
   
     // Contributions accumulate up to near the target
-    const percent = g.status === GoalStatus.COMPLETED ? 105 : rand(10, 80)
+    const percent = g.fundingStatus === GoalStatus.COMPLETED ? 105 : rand(10, 80)
     const accumTarget = Math.floor(g.targetAmountCents * percent / 100)
     const perContrib = Math.floor(accumTarget / num)
-    for (let i = 0; i < num; i++) {
+    for (let i = 0; i < num && availableSavings > 0; i++) {
+      const amount = Math.min(availableSavings, Math.max(1, rand(Math.floor(perContrib / 2), Math.floor(perContrib * 3 / 2))))
+      availableSavings -= amount
+      allocated += amount
       contribsData.push({
         id: cId++,
         goalId: g.id,
-        amountCents: rand(Math.floor(perContrib / 2), Math.floor(perContrib * 3 / 2)),
-        note: chance(0.3) ? "Aportación de jornada" : null,
+        balanceChangeCents: amount,
+        operationDetails: encodeSavingsReceipt({ requestId: randomUUID(), type: "assign", goalId: g.id, goalName: g.name, amount, note: "Asignación del ahorro disponible", expenseId: null }),
         createdAt: timeAgoDate(cfg.START_DATE, cfg.END_DATE),
       })
     }
+    await prisma.savings_goal.update({ where: { id: g.id }, data: { fundingStatus: allocated >= g.targetAmountCents ? GoalStatus.COMPLETED : GoalStatus.ACTIVE } })
   }
   for (let i = 0; i < contribsData.length; i += 1000) {
-    await prisma.goal_contribution.createMany({ data: contribsData.slice(i, i + 1000) })
+    await prisma.savings_goal_movement.createMany({ data: contribsData.slice(i, i + 1000) })
   }
 
   // ---------- Adjust stock supplies ----------
@@ -746,7 +763,7 @@ async function main() {
   console.log("\nSynchronizing PostgreSQL sequences...")
   const tables = [
     "users","customer","products","supplies","jornada","sales","sale_items",
-    "bill","debtors","salary","savings_movement","savings_goal","goal_contribution",
+    "bill","debtors","salary","savings_movement","savings_goal","savings_goal_movement",
   ]
   for (const t of tables) {
     await prisma.$executeRawUnsafe(
@@ -771,7 +788,7 @@ async function main() {
   console.log(`   • salaries:          ${salaries.length.toLocaleString()}`)
   console.log(`   • savings_movement:  ${cfg.SAVINGS_MOVS}`)
   console.log(`   • savings_goal:      ${cfg.SAVINGS_GOALS}`)
-  console.log(`   • goal_contribution: ${contribsData.length}`)
+  console.log(`   • savings_goal_movement: ${contribsData.length}`)
   console.log(`\nDemo owner: admin@demo.com / demopass123456. Personnel require browser authorization; see docs/auth.md.`)
 }
 

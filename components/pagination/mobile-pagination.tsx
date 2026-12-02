@@ -83,6 +83,7 @@ export function MobilePagination({
 
   const handleJumpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     if (parsedJump !== null) {
       goToPage(parsedJump);
     }
@@ -150,6 +151,7 @@ export function MobilePagination({
       <Dialog open={selectorOpen} onOpenChange={setSelectorOpen}>
         <DialogContent
           data-pagination-dialog
+          onKeyDown={event => event.stopPropagation()}
           className="max-h-[calc(100dvh-1rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl p-4 sm:p-5"
           onCloseAutoFocus={event => {
             event.preventDefault();

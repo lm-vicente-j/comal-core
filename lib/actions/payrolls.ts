@@ -1,5 +1,6 @@
 "use server";
 
+import { readNetSavingsCashOut } from "@/lib/savings-accounting";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
 import { SalarySchema } from "./schemas";
@@ -75,8 +76,8 @@ export async function saveSalaryPayment(data: {
         tx.bill.aggregate({ where: { jornadaId: activeJornada.id, payment_method: method }, _sum: { amountCents: true } }),
         tx.salary.aggregate({ where: { jornadaId: activeJornada.id, payment_method: method }, _sum: { amountCents: true } }),
         method === "CASH"
-          ? tx.savings_movement.aggregate({ where: { jornadaId: activeJornada.id, type: "DEPOSIT" }, _sum: { amountCents: true } })
-          : Promise.resolve({ _sum: { amountCents: null } }),
+          ? readNetSavingsCashOut(tx, activeJornada.id)
+          : Promise.resolve(BigInt(0)),
       ]);
 
       const nextUserSalary = (userSalaryAgg._sum.amountCents ?? BigInt(0)) + amountBig;
@@ -86,7 +87,7 @@ export async function saveSalaryPayment(data: {
         + (methodDebtAgg._sum.amountCents ?? BigInt(0))
         - (methodBillsAgg._sum.amountCents ?? BigInt(0))
         - nextMethodSalaries
-        - (depositsAgg._sum.amountCents ?? BigInt(0));
+        - depositsAgg;
 
       if (!isSafeBigInt(nextUserSalary) || !isSafeBigInt(nextMethodSalaries) || !isSafeBigInt(nextExpected)) {
         return actionFail("INVALID_INPUT");

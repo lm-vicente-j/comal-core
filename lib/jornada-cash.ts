@@ -1,3 +1,4 @@
+import { readSavingsCashFlow } from "./savings-accounting";
 import type { Prisma } from "../app/generated/prisma/client";
 import prisma from "./prisma";
 import { toSafeInteger } from "./scaled-values";
@@ -19,6 +20,7 @@ export type JornadaCashSummary = {
   cashSalaries: number;
   // Savings deposits move cash from the drawer to the pool.
   savingsOut: number;
+  savingsIn: number;
   expectedCash: number;
   // Accepted differences already attributed to outgoing operators.
   handoverAdjustment?: number;
@@ -117,10 +119,7 @@ export async function getJornadaCashSummary(
       where: { jornadaId, payment_method: "TRANSFER" },
       _sum: { amountCents: true },
     }),
-    db.savings_movement.aggregate({
-      where: { jornadaId, type: "DEPOSIT" },
-      _sum: { amountCents: true },
-    }),
+    readSavingsCashFlow(db, jornadaId),
     db.debtors.aggregate({
       where: { createdJornadaId: jornadaId, status: { not: "CANCELLED" } },
       _sum: { amountCents: true },
@@ -143,7 +142,8 @@ export async function getJornadaCashSummary(
     debtCollectedCash: n(debtCash._sum.amountCents),
     cashBills: n(cashBills._sum.amountCents),
     cashSalaries: n(cashSalaries._sum.amountCents),
-    savingsOut: n(deposits._sum.amountCents),
+    savingsOut: n(deposits.deposits),
+    savingsIn: n(deposits.returns),
     transferSales: n(transferSales._sum.totalCents),
     debtCollectedTransfer: n(debtTransfer._sum.amountCents),
     transferBills: n(transferBills._sum.amountCents),
@@ -164,7 +164,7 @@ export async function getJornadaCashSummary(
         BigInt(summary.debtCollectedCash) -
         BigInt(summary.cashBills) -
         BigInt(summary.cashSalaries) -
-        BigInt(summary.savingsOut),
+        BigInt(summary.savingsOut) + BigInt(summary.savingsIn),
     ),
     expectedTransfer: toSafeInteger(
       BigInt(summary.transferSales) +

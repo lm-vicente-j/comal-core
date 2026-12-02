@@ -80,19 +80,22 @@ period and report type locally.
 
 Changes to search, filters, sort, size or employee reset page 1. Search replaces
 the current history entry and requests debounce for 300 ms. Other explicit
-navigation pushes a history entry. CRM lists customers; Access lists personnel. Savings has pool and goal tabs. Changing a tab clears list criteria and
-retains page size.
+navigation pushes a history entry. CRM lists customers; Access lists personnel.
+Savings has Metas and Movimientos tabs; switching tabs clears list criteria and
+keeps the page size.
 
 `usePaginatedResource` sends the action request, ignores obsolete responses,
 handles page clamping and listens for application auto-refresh ticks. It retains
 valid rows during background refresh and shows explicit loading or error states
 for navigation and failed requests. Mutation success handlers must call its
-`refresh()` explicitly; `router.refresh()` alone
-does not invalidate client-owned list data. Show `PaginationErrorState` on
-failure and avoid presenting a loading or failed query as an empty dataset.
-`DataPagination` owns desktop and mobile controls, sizes and accessible pending
-states. TanStack tables consume server pagination and do not sort/filter a
-single returned page as if it were the full dataset.
+`refresh()` explicitly; `router.refresh()` alone does not invalidate client-owned
+list data. Show `PaginationErrorState` on failure and avoid presenting a loading
+or failed query as an empty dataset. `DataPagination` owns desktop and mobile
+controls, sizes and accessible pending states. `MobilePagination` stops submit
+and keydown propagation on its page-jump form and selector dialog so embedded
+pickers do not submit parent forms or trigger command selection. TanStack tables
+consume server pagination and do not sort or filter a single returned page as if
+it were the full dataset.
 
 Below `lg`, page pagination stays fixed above the bottom navigation in every
 module. The page selector dialog contains the record count and page-size
@@ -128,7 +131,7 @@ origin rather than the result of a current run.
 | Expenses | Server pages of expense rows. `summary.totalAmount` and latest category ignore search/page but remain restricted to the user's own expenses without operational-report permission. |
 | Payroll | Server pages filtered by employee; employee picker uses its own bounded server pages and keeps the selected employee independently. |
 | Savings movements | Server pages of movements; pool totals include all movements. |
-| Savings goals | Server pages filtered by `ACTIVE` (default), `inactive` or `all`; progress includes all contributions for each visible goal. |
+| Savings goals | Server pages filtered by `ACTIVE`, `open` (the view default), `inactive` or `all`; progress combines the reserved balance and spent amount. The embedded goal picker has its own search/page controls. |
 | Cash-count history | Server pages with flat jornada/operator/type filters. Defaults to 20 records, maximum 50; canonical metadata and page clamping. STAFF reads include only counts authored by that operator or handovers received by that operator. |
 | Reports | Server pages of records or groups, counted after grouping. Period-wide summaries and notices are calculated before limiting rows. Salary reports and exports are owner-only. |
 | Statistics customers | Server pages of customer aggregates; other statistics remain full-period aggregates. |

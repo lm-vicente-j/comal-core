@@ -349,8 +349,8 @@ enum PaymentMethod {
 model savings_movement {
     id            Int                    @id @default(autoincrement())
     amountCents BigInt
-    type          SavingsMovementType
-    description   String?
+    balanceDirection SavingsMovementType
+    operationDetails String?
     createdAt     DateTime               @default(now())
     registered_by Int
     jornadaId     Int?
@@ -372,11 +372,11 @@ model savings_goal {
     name          String                 @db.VarChar(80)
     targetAmountCents BigInt
     deadline      DateTime?
-    status        GoalStatus             @default(ACTIVE)
+    fundingStatus GoalStatus             @default(ACTIVE)
     description   String?
     createdAt     DateTime               @default(now())
 
-    contributions goal_contribution[]
+    movements savings_goal_movement[]
 }
 
 enum GoalStatus {
@@ -385,11 +385,11 @@ enum GoalStatus {
     CANCELLED
 }
 
-model goal_contribution {
+model savings_goal_movement {
     id        Int           @id @default(autoincrement())
     goalId    Int
-    amountCents BigInt
-    note      String?
+    balanceChangeCents BigInt
+    operationDetails String?
     createdAt DateTime      @default(now())
 
     goal      savings_goal  @relation(fields: [goalId], references: [id], onDelete: Cascade)

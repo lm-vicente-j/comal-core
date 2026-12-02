@@ -1,445 +1,377 @@
-"use client"
-import { parseCents, formatCents, formatCurrencyCents } from "@/lib/scaled-values";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { saveMovement, saveGoal, addContribution, cancelGoal, getRecentMovements, getGoalsWithProgress } from "@/lib/actions/savings";
-import { DataPagination, PaginationErrorState, usePaginationState, usePaginatedResource } from "@/components/pagination";
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Plus, Target, Wallet } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card } from "@/components/ui/card";
-import {
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue
-} from "@/components/ui/select";
-import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose
-} from "@/components/ui/dialog";
-import { Plus, ArrowDownLeft, ArrowUpRight, Target, CheckCircle2, XCircle, PiggyBank } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DataPagination, PaginationErrorState, usePaginationState, usePaginatedResource } from "@/components/pagination";
+import { cancelGoal, getGoalsWithProgress, getRecentMovements, getSavingsOverview, performSavingsOperation, saveGoal, type SavingsOverview } from "@/lib/actions/savings";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { trackAction } from "@/lib/action-tracker";
+import { getAutoRefreshTick, subscribeAutoRefresh } from "@/components/layout/auto-refresh";
+import { createRequestId } from "@/lib/client-request-id";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { formatCurrencyCents, parseCents } from "@/lib/scaled-values";
 
-type Props = {
-    pool: { balance: number; deposited: number; withdrawn: number };
-    jornadaOpen: boolean;
-    isOwner: boolean;
-    canDeposit: boolean;
+type Goal = Extract<Awaited<ReturnType<typeof getGoalsWithProgress>>, { success: true }>["data"]["items"][number];
+type Operation = "deposit" | "assign" | "spend" | "return";
+type Draft = { requestId: string; type: Operation; destination: string; amount: string; note: string };
+
+const AVAILABLE = "available";
+const labels: Record<Operation | "release", string> = {
+    release: "Liberar meta",
+    deposit: "Apartar dinero",
+    assign: "Asignar a una meta",
+    spend: "Usar ahorro",
+    return: "Devolver a caja",
+};
+const explanations: Record<Operation, string> = {
+    deposit: "Separa efectivo de la caja para ahorrarlo. Es un traslado de dinero, no un gasto.",
+    assign: "Destina parte del ahorro disponible a una meta. El total ahorrado y la caja no cambian.",
+    spend: "Registra para qué usas el dinero ahorrado. Se descuenta del ahorro y no vuelve a descontarse de caja.",
+    return: "Regresa dinero ahorrado a la caja de la jornada. El ahorro disminuye y el efectivo en caja aumenta.",
 };
 
-export default function SavingsManager({ pool, jornadaOpen, isOwner, canDeposit }: Props) {
-    const pagination = usePaginationState({ filterKeys: ["status"], defaultTab: "pool" });
-    const tab = pagination.tab === "goals" ? "goals" : "pool";
-    const movements = usePaginatedResource(getRecentMovements, pagination.query, { enabled: isOwner && tab === "pool", onPageClamp: pagination.replacePage });
-    const goals = usePaginatedResource(getGoalsWithProgress, pagination.query, { enabled: isOwner && tab === "goals", onPageClamp: pagination.replacePage });
-    if (!isOwner) return <Card className="p-4 md:p-6"><h2 className="text-lg font-semibold">Depósito a ahorros</h2><p className="mt-1 text-sm text-gray-600">El saldo y el historial solo los ve el propietario.</p>{canDeposit && <div className="mt-4"><MovementDialog jornadaOpen={jornadaOpen} onChange={() => {}} allowWithdraw={false} /></div>}</Card>;
-    return (
-        <Tabs value={tab} onValueChange={pagination.setTab} className="w-full gap-4">
-            <TabsList className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex">
-                <TabsTrigger value="pool" className="cursor-pointer">
-                    <PiggyBank className="h-4 w-4" /> Alcancía
-                </TabsTrigger>
-                <TabsTrigger value="goals" className="cursor-pointer">
-                    <Target className="h-4 w-4" /> Metas
-                </TabsTrigger>
-            </TabsList>
-            <TabsContent value="pool">
-                <PoolCard pool={pool} movements={movements.data?.items ?? []} jornadaOpen={jornadaOpen} onChange={movements.refresh} showEmpty={!!movements.data && !movements.error} />
-                {movements.error && <PaginationErrorState error={movements.error} onRetry={movements.refresh} />}
-                {movements.data && <DataPagination {...movements.data} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} isPending={movements.isPending} totalLabel="movimientos" />}
-            </TabsContent>
-            <TabsContent value="goals">
-                <div className="mb-3"><Select value={String(pagination.query.filters?.status ?? "ACTIVE")} onValueChange={status => pagination.setFilters({ status })}><SelectTrigger aria-label="Estado de metas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ACTIVE">Activas</SelectItem><SelectItem value="inactive">Inactivas</SelectItem><SelectItem value="all">Todas</SelectItem></SelectContent></Select></div>
-                <GoalsSection goals={goals.data?.items ?? []} onChange={goals.refresh} showEmpty={!!goals.data && !goals.error} />
-                {goals.error && <PaginationErrorState error={goals.error} onRetry={goals.refresh} />}
-                {goals.data && <DataPagination {...goals.data} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} isPending={goals.isPending} totalLabel="metas" />}
-            </TabsContent>
-        </Tabs>
-    );
+async function loadGoals(query: Parameters<typeof getGoalsWithProgress>[0]) {
+    return trackAction(getGoalsWithProgress(query));
+}
+async function loadMovements(query: Parameters<typeof getRecentMovements>[0]) {
+    return trackAction(getRecentMovements(query));
 }
 
-type Movement = Extract<Awaited<ReturnType<typeof getRecentMovements>>, { success: true }>["data"]["items"][number];
-type Goal = Extract<Awaited<ReturnType<typeof getGoalsWithProgress>>, { success: true }>["data"]["items"][number];
-function PoolCard({ pool, movements: items, jornadaOpen, onChange, showEmpty }: { pool: Props["pool"]; movements: Movement[]; jornadaOpen: boolean; onChange: () => void; showEmpty: boolean }) {
+export default function SavingsManager({ overview: initialOverview }: { overview: SavingsOverview }) {
+    const [overview, setOverview] = useState(initialOverview);
+    const [overviewError, setOverviewError] = useState("");
+    const overviewRequest = useRef(0);
+    const refreshOverview = useCallback(async () => {
+        const request = ++overviewRequest.current;
+        try {
+            const result = await trackAction(getSavingsOverview());
+            if (request !== overviewRequest.current) return;
+            if (result.success) { setOverview(result.data); setOverviewError(""); }
+            else setOverviewError("No se pudieron actualizar los saldos de ahorro.");
+        } catch {
+            if (request === overviewRequest.current) setOverviewError("No se pudieron actualizar los saldos de ahorro.");
+        }
+    }, []);
+    const tick = useSyncExternalStore(subscribeAutoRefresh, getAutoRefreshTick, getAutoRefreshTick);
+    const lastOverviewTick = useRef(tick);
+    useEffect(() => {
+        if (lastOverviewTick.current === tick) return;
+        lastOverviewTick.current = tick;
+        void refreshOverview();
+    }, [tick, refreshOverview]);
+    const pagination = usePaginationState({ defaultTab: "goals" });
+    const tab = pagination.tab === "movements" || pagination.tab === "pool" ? "movements" : "goals";
+    const goals = usePaginatedResource(loadGoals, { ...pagination.query, filters: { status: "open" } }, { enabled: tab === "goals", onPageClamp: pagination.replacePage });
+    const movements = usePaginatedResource(loadMovements, pagination.query, { enabled: tab === "movements", onPageClamp: pagination.replacePage });
+    const savings = { ...overview, goals: goals.data?.items ?? [] };
+    const [draft, setDraft] = useState<Draft | null>(null);
+    const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
+    const selectedGoalId = draft && draft.destination !== AVAILABLE && draft.destination !== "" ? Number(draft.destination) : undefined;
+    const selectedGoalResource = usePaginatedResource(loadGoals, { page: 1, pageSize: 1, filters: { status: "all", goalId: selectedGoalId } }, { enabled: selectedGoalId !== undefined });
+    const liveGoal = selectedGoalResource.data?.items.find(goal => goal.id === selectedGoalId);
+    const sourcePending = selectedGoalId !== undefined && selectedGoalResource.isPending;
+    const sourceError = selectedGoalId !== undefined && selectedGoalResource.error;
+    const sourceUnavailable = selectedGoalId !== undefined && !sourcePending && selectedGoalResource.data && !liveGoal;
+    const sourceCancelled = liveGoal?.fundingStatus === "CANCELLED";
+    const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
+    const [newGoalOpen, setNewGoalOpen] = useState(false);
+    const [goalError, setGoalError] = useState("");
+    const [cancelTarget, setCancelTarget] = useState<Goal | null>(null);
+    const [cancelError, setCancelError] = useState("");
+    const [pending, setPending] = useState(false);
+    const pendingRef = useRef(false);
+    const reserved = overview.reserved;
+    const total = overview.balance;
+    const chosenGoal = liveGoal ?? savings.goals.find(goal => goal.id === selectedGoalId) ?? (selectedGoal?.id === selectedGoalId ? selectedGoal : undefined);
+    const sourceBalance = draft?.type === "deposit" ? overview.cash ?? 0
+        : draft?.type === "assign" || draft?.destination === AVAILABLE ? overview.available
+            : chosenGoal?.balance ?? 0;
+    const amount = parseCents(draft?.amount ?? "");
+    const bucketName = draft?.destination === AVAILABLE ? "Ahorro disponible" : chosenGoal?.name ?? "Selecciona una meta";
+    const from = draft?.type === "deposit" ? "Caja de la jornada" : draft?.type === "assign" ? "Ahorro disponible" : bucketName;
+    const to = draft?.type === "return" ? "Caja de la jornada" : draft?.type === "spend" ? "Gasto del ahorro" : bucketName;
+    const cashClosed = overview.jornadaId === null;
+
+    async function refresh() {
+        goals.refresh();
+        movements.refresh();
+        await refreshOverview();
+    }
+    function openOperation(type: Operation, destination: string | number = AVAILABLE) {
+        setError("");
+        setSelectedGoal(savings.goals.find(goal => String(goal.id) === String(destination)) ?? null);
+        setDraft({ requestId: createRequestId(), type, destination: type === "assign" && destination === AVAILABLE ? "" : String(destination), amount: "", note: "" });
+    }
+    async function saveOperation(event: FormEvent<HTMLFormElement>) {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        if (!draft || pendingRef.current) return;
+        if (sourcePending || sourceError || sourceUnavailable || sourceCancelled) return;
+        if (amount === null || amount <= 0) { setError("Escribe un monto válido mayor a cero, con hasta dos decimales."); return; }
+        if (draft.destination !== AVAILABLE && !chosenGoal) { setError("Selecciona una meta."); return; }
+        if (draft.type === "spend" && !draft.note.trim()) { setError("Indica para qué se usará el ahorro."); return; }
+        pendingRef.current = true;
+        setPending(true);
+        setError("");
+        try {
+            const result = await trackAction(performSavingsOperation({ requestId: draft.requestId, type: draft.type, goalId: draft.destination === AVAILABLE ? null : Number(draft.destination), amount, note: draft.note }));
+            if (!result.success) { setError(result.error === "NO_OPEN_JORNADA" ? "Abre una jornada para mover dinero entre caja y ahorros." : result.error); return; }
+            setNotice(`${labels[draft.type]}: ${formatCurrencyCents(amount)}. Movimiento registrado.`);
+            setDraft(null);
+            await refresh();
+        } catch { setError("No se pudo confirmar el movimiento. Reintenta para comprobar el mismo registro sin duplicarlo."); }
+        finally { pendingRef.current = false; setPending(false); }
+    }
+    async function createGoal(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (pendingRef.current) return;
+        const fields = new FormData(event.currentTarget);
+        const name = String(fields.get("name") ?? "").trim();
+        const target = parseCents(String(fields.get("target") ?? ""));
+        if (!name || target === null || target <= 0) { setGoalError("Escribe un nombre y un objetivo mayor a cero."); return; }
+        pendingRef.current = true;
+        setPending(true);
+        setGoalError("");
+        try {
+            const deadline = String(fields.get("deadline") ?? "");
+            const result = await trackAction(saveGoal({ name, targetAmount: target, deadline: deadline ? new Date(`${deadline}T00:00:00Z`) : null, description: String(fields.get("description") ?? "") }));
+            if (!result.success) { setGoalError(result.error); return; }
+            setNewGoalOpen(false);
+            pagination.setTab("goals");
+            setNotice(`Meta «${name}» creada.`);
+            await refresh();
+        } catch { setGoalError("No se pudo crear la meta. Inténtalo de nuevo."); }
+        finally { pendingRef.current = false; setPending(false); }
+    }
+
+    async function cancelSelectedGoal() {
+        if (!cancelTarget || pendingRef.current) return;
+        pendingRef.current = true;
+        setPending(true);
+        setCancelError("");
+        try {
+            const result = await trackAction(cancelGoal(cancelTarget.id));
+            if (!result.success) { setCancelError(result.error); await refresh(); return; }
+            setNotice(`Meta «${cancelTarget.name}» cancelada. Su saldo quedó en el ahorro disponible.`);
+            setCancelTarget(null);
+            await refresh();
+        } catch { setCancelError("No se pudo confirmar la cancelación. Actualiza los saldos antes de reintentar."); }
+        finally { pendingRef.current = false; setPending(false); }
+    }
+
     return (
-        <Card className="p-4 md:p-6">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
-                <div>
-                    <h2 className="text-lg font-semibold text-gray-700">Alcancia</h2>
-                    <p className="text-3xl font-bold text-emerald-700 mt-1">{formatCurrencyCents(pool.balance)}</p>
-                    <p className="text-xs text-gray-500 mt-1">
-                        Depositado total: ${formatCents(pool.deposited)} · Retirado total: ${formatCents(pool.withdrawn)}
-                    </p>
+        <div className="space-y-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                    <h1 className="text-2xl font-semibold tracking-tight">Ahorros</h1>
+                    <p className="text-sm text-muted-foreground">Aparta dinero del negocio y decide para qué usarlo.</p>
                 </div>
-                <MovementDialog jornadaOpen={jornadaOpen} onChange={onChange} />
+                <div className="flex flex-col gap-2 sm:flex-row">
+                    <Button variant="outline" onClick={() => { setGoalError(""); setNewGoalOpen(true); }}><Plus aria-hidden="true" className="size-4" /> Nueva meta</Button>
+                    <Button disabled={cashClosed} onClick={() => openOperation("deposit")}><ArrowDownLeft aria-hidden="true" className="size-4" /> Apartar dinero</Button>
+                </div>
             </div>
 
-            <h3 className="text-sm font-medium text-gray-700 mt-6 mb-2">Movimientos recientes</h3>
-            {items.length === 0 ? (
-                showEmpty &&
-                <p className="text-sm text-gray-500">Aún no hay movimientos registrados.</p>
-            ) : (
-                <div className="divide-y">
-                    {items.map(m => (
-                        <div key={m.id} className="py-2.5 flex items-center justify-between gap-2 text-sm">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                                {m.type === "DEPOSIT"
-                                    ? <ArrowDownLeft className="h-4 w-4 text-emerald-600 shrink-0" />
-                                    : <ArrowUpRight className="h-4 w-4 text-red-600 shrink-0" />}
-                                <div className="min-w-0">
-                                    <p className="font-medium break-words">{m.description || (m.type === "DEPOSIT" ? "Depósito" : "Retiro")}</p>
-                                    <p className="text-xs text-gray-500">
-                                        {new Date(m.createdAt).toLocaleString("es-MX")} · {m.userName}
-                                    </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+                <Card className="gap-2 border-emerald-200 bg-emerald-50 p-4 shadow-none">
+                    <p className="text-sm text-emerald-900">Total ahorrado</p>
+                    <p className="break-words text-3xl font-semibold tracking-tight text-emerald-900">{formatCurrencyCents(total)}</p>
+                    <p className="text-xs text-emerald-800">Disponible + apartado en metas</p>
+                </Card>
+                <Card className="gap-2 p-4 shadow-none">
+                    <p className="text-sm text-muted-foreground">Apartado en metas</p>
+                    <p className="break-words text-3xl font-semibold tracking-tight">{formatCurrencyCents(reserved)}</p>
+                    <p className="text-xs text-muted-foreground">Dinero reservado para tus objetivos</p>
+                </Card>
+                <Card className="gap-2 p-4 shadow-none">
+                    <p className="text-sm text-muted-foreground">Disponible para asignar</p>
+                    <p className="break-words text-3xl font-semibold tracking-tight">{formatCurrencyCents(savings.available)}</p>
+                    <p className="text-xs text-muted-foreground">Ahorrado, sin una meta asignada</p>
+                </Card>
+            </div>
+
+            {cashClosed && <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">Abre una jornada para apartar dinero desde caja o devolverlo. Puedes asignar y usar el ahorro existente.</p>}
+            <p role="status" className="text-sm text-emerald-800 empty:hidden">{notice}</p>
+            {overviewError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{overviewError}<Button variant="outline" size="sm" onClick={() => void refreshOverview()}>Actualizar saldos</Button></div>}
+
+            <Tabs value={tab} onValueChange={pagination.setTab} className="gap-5">
+                <TabsList className="grid w-full grid-cols-2 sm:w-fit">
+                    <TabsTrigger value="goals"><Target aria-hidden="true" className="size-4" /> Metas</TabsTrigger>
+                    <TabsTrigger value="movements"><ArrowRight aria-hidden="true" className="size-4" /> Movimientos</TabsTrigger>
+                </TabsList>
+                <TabsContent value="goals" className="space-y-5">
+                    <Card className="gap-4 p-4 shadow-none sm:p-5">
+                        <div className="flex items-start gap-3">
+                            <div className="rounded-lg bg-muted p-2"><Wallet aria-hidden="true" className="size-5" /></div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                                <h2 className="font-semibold">Ahorro disponible</h2>
+                                <p className="text-sm text-muted-foreground">Una reserva del negocio que puedes asignar a una meta o usar cuando la necesites.</p>
+                            </div>
+                        </div>
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="break-words text-2xl font-semibold">{formatCurrencyCents(savings.available)}</p>
+                            <div className="flex flex-wrap gap-2">
+                                <Button variant="outline" size="sm" disabled={!savings.available} onClick={() => openOperation("assign")}>Asignar a meta</Button>
+                                <Button variant="outline" size="sm" disabled={!savings.available} onClick={() => openOperation("spend")}>Usar ahorro</Button>
+                                <Button variant="ghost" size="sm" disabled={cashClosed || !savings.available} onClick={() => openOperation("return")}>Devolver a caja</Button>
+                            </div>
+                        </div>
+                    </Card>
+
+                    <div className="space-y-1">
+                        <h2 className="text-lg font-semibold">Tus metas</h2>
+                        <p className="text-sm text-muted-foreground">El dinero de cada meta forma parte de tu ahorro total.</p>
+                    </div>
+                    {goals.error && <PaginationErrorState error={goals.error} onRetry={goals.refresh} />}
+                    {goals.isPending && <p role="status" className="text-sm text-muted-foreground">Cargando metas…</p>}
+                    {goals.data?.total === 0 && <Card className="p-6 text-center text-sm text-muted-foreground">Crea tu primera meta o comienza apartando dinero en el ahorro disponible.</Card>}
+                    <div className="grid gap-4 md:grid-cols-2">
+                        {savings.goals.map(goal => {
+                            const gathered = goal.balance + goal.spent;
+                            const progress = Math.min(100, (gathered / goal.targetAmount) * 100);
+                            return (
+                                <Card key={goal.id} className="min-w-0 gap-5 p-4 shadow-none sm:p-5">
+                                    <div className="space-y-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <Target aria-hidden="true" className="size-5 text-emerald-700" />
+                                            <Badge variant="secondary">{gathered >= goal.targetAmount ? "Objetivo reunido" : "En progreso"}</Badge>
+                                        </div>
+                                        <h3 className="break-words text-lg font-semibold">{goal.name}</h3>
+                                        {goal.description && <p className="break-words text-sm text-muted-foreground">{goal.description}</p>}
+                                        {goal.deadline && <p className="text-xs text-muted-foreground">Fecha objetivo: {new Date(goal.deadline).toLocaleDateString("es-MX", { timeZone: "UTC" })}</p>}
+                                    </div>
+                                    <div className="space-y-2">
+                                        <div className="flex flex-wrap items-baseline justify-between gap-1">
+                                            <p className="break-words text-2xl font-semibold">{formatCurrencyCents(goal.balance)}</p>
+                                            <span className="text-xs text-muted-foreground">apartado ahora</span>
+                                        </div>
+                                        <div role="progressbar" aria-label={`Avance de ${goal.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} className="h-2 overflow-hidden rounded-full bg-muted">
+                                            <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${progress}%` }} />
+                                        </div>
+                                        <div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
+                                            <span>Objetivo: {formatCurrencyCents(goal.targetAmount)}</span><span>{progress.toFixed(0)}% reunido</span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">Usado: {formatCurrencyCents(goal.spent)} · Falta reunir: {formatCurrencyCents(Math.max(0, goal.targetAmount - gathered))}</p>
+                                    </div>
+                                    <div className="mt-auto grid grid-cols-2 gap-2 border-t pt-4">
+                                        <Button size="sm" disabled={cashClosed} onClick={() => openOperation("deposit", goal.id)}>Apartar dinero</Button>
+                                        <Button variant="outline" size="sm" disabled={!goal.balance} onClick={() => openOperation("spend", goal.id)}>Usar ahorro</Button>
+                                        <Button variant="ghost" size="sm" disabled={!savings.available} onClick={() => openOperation("assign", goal.id)}>Asignar disponible</Button>
+                                        <Button variant="ghost" size="sm" disabled={cashClosed || !goal.balance} onClick={() => openOperation("return", goal.id)}>Devolver a caja</Button>
+                                    </div>
+                                    {goal.fundingStatus === "ACTIVE" && <Button variant="ghost" size="sm" className="w-fit text-destructive" onClick={() => { setCancelTarget(goal); setCancelError(""); }}>Cancelar meta</Button>}
+                                </Card>
+                            );
+                        })}
+                    </div>
+                    {goals.data && <DataPagination {...goals.data} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} isPending={goals.isPending} totalLabel="metas" />}
+                </TabsContent>
+
+                <TabsContent value="movements" className="space-y-4">
+                    <div className="space-y-1"><h2 className="text-lg font-semibold">Movimientos del ahorro</h2><p className="text-sm text-muted-foreground">Consulta de dónde salió el dinero y a dónde fue.</p></div>
+                    {movements.isPending && <p role="status" className="text-sm text-muted-foreground">Cargando movimientos…</p>}
+                    {movements.data?.total === 0 && <p className="text-sm text-muted-foreground">Aún no hay movimientos de ahorro.</p>}
+                    <Card className="gap-0 divide-y px-4 py-0 shadow-none">
+                        {(movements.data?.items ?? []).map(movement => (
+                            <div key={movement.id} className="flex items-start gap-3 py-4">
+                                <div className="rounded-lg bg-muted p-2">{movement.type === "deposit" ? <ArrowDownLeft aria-hidden="true" className="size-4 text-emerald-700" /> : movement.type === "assign" ? <ArrowRight aria-hidden="true" className="size-4" /> : <ArrowUpRight aria-hidden="true" className="size-4" />}</div>
+                                <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1"><h3 className="text-sm font-medium">{labels[movement.type]}</h3><p className="text-sm font-semibold">{formatCurrencyCents(movement.amount)}</p></div>
+                                    <p className="break-words text-sm text-muted-foreground">{movement.from} → {movement.to}</p>
+                                    {movement.note && <p className="break-words text-sm">{movement.note}</p>}
+                                    <p className="text-xs text-muted-foreground">{new Date(movement.createdAt).toLocaleString("es-MX")}</p>
                                 </div>
                             </div>
-                            <span className={`font-semibold shrink-0 ${m.type === "DEPOSIT" ? "text-emerald-700" : "text-red-700"}`}>
-                                {m.type === "DEPOSIT" ? "+" : "−"}${formatCents(m.amount)}
-                            </span>
+                        ))}
+                    </Card>
+                    {movements.error && <PaginationErrorState error={movements.error} onRetry={movements.refresh} />}
+                    {movements.data && <DataPagination {...movements.data} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} isPending={movements.isPending} totalLabel="movimientos" />}
+                </TabsContent>
+            </Tabs>
+
+            <AlertDialog open={!!cancelTarget} onOpenChange={open => { if (!open && !pendingRef.current) setCancelTarget(null); }}>
+                <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Cancelar meta</AlertDialogTitle>
+                        <AlertDialogDescription>¿Cancelar «{cancelTarget?.name}»? Su dinero apartado pasará al ahorro disponible y el historial se conservará. Saldo al abrir: {formatCurrencyCents(cancelTarget?.balance ?? 0)}.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {cancelError && <p role="alert" className="text-sm text-destructive">{cancelError}</p>}
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={pending}>Volver</AlertDialogCancel>
+                        <AlertDialogAction disabled={pending} onClick={event => { event.preventDefault(); void cancelSelectedGoal(); }}>{pending ? "Cancelando…" : "Cancelar meta"}</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            <Dialog open={!!draft} onOpenChange={open => { if (!open && !pendingRef.current) setDraft(null); }}>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                    {draft && <form onSubmit={saveOperation} className="space-y-5"><fieldset disabled={pending} className="space-y-5">
+                        <DialogHeader><DialogTitle>{labels[draft.type]}</DialogTitle><DialogDescription>{explanations[draft.type]}</DialogDescription></DialogHeader>
+                        <div className="rounded-lg border bg-muted/40 p-3 text-sm"><p>Saldo en {draft.type === "deposit" ? "la caja de la jornada" : draft.type === "assign" ? "ahorro disponible" : bucketName}: <strong>{formatCurrencyCents(sourceBalance)}</strong></p></div>
+                        <div className="space-y-2">
+                            <Label htmlFor="savings-destination">{draft.type === "spend" || draft.type === "return" ? "Origen del ahorro" : "Destino del ahorro"}</Label>
+                            <GoalPicker selected={chosenGoal ?? null} available={draft.type !== "assign"} value={draft.destination} disabled={pending} onSelect={goal => { setSelectedGoal(goal); setDraft({ ...draft, destination: goal ? String(goal.id) : AVAILABLE }); setError(""); }} />
                         </div>
-                    ))}
-                </div>
-            )}
+                        <div className="space-y-2"><Label htmlFor="savings-amount">Monto</Label><Input id="savings-amount" inputMode="decimal" placeholder="0.00" value={draft.amount} onChange={event => { setDraft({ ...draft, amount: event.target.value }); setError(""); }} aria-invalid={!!error} aria-describedby={error ? "savings-operation-error" : undefined} /></div>
+                        <div className="space-y-2"><Label htmlFor="savings-note">{draft.type === "spend" ? "¿Para qué usarás el ahorro?" : "Nota (opcional)"}</Label><Input id="savings-note" value={draft.note} onChange={event => setDraft({ ...draft, note: event.target.value })} maxLength={200} placeholder={draft.type === "spend" ? "Ej: compra del horno" : "Ej: ahorro de la semana"} /></div>
+                        <div className="space-y-2 rounded-lg border p-3 text-sm"><p className="break-words">{from} → {to}</p><p className="text-muted-foreground">{draft.type === "deposit" ? "Caja disminuye · Ahorro aumenta" : draft.type === "assign" ? "Disponible disminuye · Meta aumenta · Caja sin cambios" : draft.type === "return" ? "Ahorro disminuye · Caja aumenta" : "Ahorro disminuye · Caja sin cambios"}</p></div>
+                        {sourcePending && <p role="status" className="text-sm text-muted-foreground">Actualizando saldo de la meta…</p>}
+                        {sourceError && <div role="alert" className="space-y-2 text-sm text-destructive"><p>No se pudo actualizar la meta.</p><Button type="button" variant="outline" size="sm" onClick={selectedGoalResource.refresh}>Reintentar</Button></div>}
+                        {(sourceCancelled || sourceUnavailable) && <p role="alert" className="text-sm text-destructive">{sourceCancelled ? "La meta está cancelada. Selecciona otro origen o destino." : "La meta ya no está disponible. Selecciona otra."}</p>}
+                        {error && <p id="savings-operation-error" role="alert" className="text-sm text-destructive">{error}</p>}
+                        <DialogFooter><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose><Button type="submit" disabled={!!(sourcePending || sourceError || sourceUnavailable || sourceCancelled)}>{pending ? "Guardando…" : "Confirmar movimiento"}</Button></DialogFooter></fieldset>
+                    </form>}
+                </DialogContent>
+            </Dialog>
 
-        </Card>
+            <Dialog open={newGoalOpen} onOpenChange={open => { if (!pendingRef.current) setNewGoalOpen(open); }}>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                    <form onSubmit={createGoal} className="space-y-4"><fieldset disabled={pending} className="space-y-4">
+                        <DialogHeader><DialogTitle>Nueva meta</DialogTitle><DialogDescription>Define para qué quieres ahorrar y cuánto necesitas reunir.</DialogDescription></DialogHeader>
+                        <div className="space-y-2"><Label htmlFor="savings-goal-name">Nombre</Label><Input id="savings-goal-name" name="name" maxLength={80} placeholder="Ej: Horno industrial" required /></div>
+                        <div className="space-y-2"><Label htmlFor="savings-goal-target">Monto objetivo</Label><Input id="savings-goal-target" name="target" inputMode="decimal" placeholder="0.00" required /></div>
+                        <div className="space-y-2"><Label htmlFor="savings-goal-deadline">Fecha objetivo (opcional)</Label><Input id="savings-goal-deadline" name="deadline" type="date" /></div>
+                        <div className="space-y-2"><Label htmlFor="savings-goal-description">Descripción (opcional)</Label><Input id="savings-goal-description" name="description" maxLength={200} placeholder="¿Qué quieres lograr?" /></div>
+                        {goalError && <p role="alert" className="text-sm text-destructive">{goalError}</p>}
+                        <DialogFooter><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose><Button type="submit">{pending ? "Guardando…" : "Crear meta"}</Button></DialogFooter></fieldset>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </div>
     );
 }
 
-function MovementDialog({ jornadaOpen, onChange, allowWithdraw = true }: { jornadaOpen: boolean; onChange: () => void; allowWithdraw?: boolean }) {
-    const router = useRouter();
+function GoalPicker({ selected, available, value, disabled, onSelect }: {
+    selected: Goal | null; available: boolean; value: string; disabled: boolean; onSelect: (goal: Goal | null) => void;
+}) {
     const [open, setOpen] = useState(false);
-    const [type, setType] = useState<"DEPOSIT" | "WITHDRAW">("DEPOSIT");
-    const [amount, setAmount] = useState("");
-    const [description, setDescription] = useState("");
-    const [error, setError] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
-
-    const handleSave = async () => {
-        if (loading) return;
-        setError(null);
-        const parsed = parseCents(amount);
-        if (parsed === null || parsed <= 0) {
-            setError("Monto inválido");
-            return;
-        }
-        setLoading(true);
-        try {
-            const res = await saveMovement(parsed, type, description.trim() || undefined);
-            if (res.success) {
-                setOpen(false);
-                setAmount("");
-                setDescription("");
-                setType("DEPOSIT");
-                onChange();
-                router.refresh();
-            } else {
-                setError(
-                    res.error === "NO_OPEN_JORNADA"
-                        ? "Necesitas abrir una jornada antes de registrar movimientos."
-                        : res.error
-                );
-            }
-        } catch {
-            setError("Error de conexión al guardar el movimiento");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return (
-        <Dialog
-            open={open}
-            onOpenChange={(nextOpen) => {
-                if (!nextOpen && loading) return;
-                setOpen(nextOpen);
-                if (!nextOpen) {
-                    setError(null);
-                    setAmount("");
-                    setDescription("");
-                    setType("DEPOSIT");
-                }
-            }}
-        >
-            <DialogTrigger asChild>
-                {/* Movements post against the open jornada, so the button locks without one. */}
-                <Button className="w-full sm:w-auto shrink-0" disabled={!jornadaOpen}>
-                    <Plus className="h-4 w-4 mr-1" /> Registrar movimiento
-                </Button>
-            </DialogTrigger>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Registrar movimiento</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-3">
-                    <div>
-                        <Label>Tipo</Label>
-                        <Select value={type} onValueChange={v => setType(v as "DEPOSIT" | "WITHDRAW")}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="DEPOSIT">Depósito (entra a la alcancia, sale de caja)</SelectItem>
-                                {allowWithdraw && <SelectItem value="WITHDRAW">Retiro (solo de la alcancía)</SelectItem>}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div>
-                        <Label htmlFor="amt">Monto</Label>
-                        <Input id="amt" type="number" step="0.01" min="0" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" />
-                    </div>
-                    <div>
-                        <Label htmlFor="desc">Descripción (opcional)</Label>
-                        <Input id="desc" value={description} onChange={e => setDescription(e.target.value)} placeholder="Ej: ahorro del viernes" />
-                    </div>
-                    {error && <p className="text-sm text-red-600">{error}</p>}
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button variant="outline" disabled={loading}>Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={loading}>{loading ? "Guardando..." : "Guardar"}</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function GoalsSection({ goals, onChange, showEmpty }: { goals: Goal[]; onChange: () => void; showEmpty: boolean }) {
-    return <div className="space-y-4"><div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"><h2 className="text-lg font-semibold">Metas</h2><GoalDialog onChange={onChange} /></div>{goals.length ? goals.map(goal => <GoalCard key={goal.id} goal={goal} onChange={onChange} />) : showEmpty && <Card className="p-6 text-center text-sm text-gray-500">No hay metas para este filtro.</Card>}</div>;
-}
-
-function GoalCard({ goal, onChange }: { goal: Goal; onChange: () => void }) {
-    const router = useRouter();
-    const [cancelling, setCancelling] = useState(false);
-    const isActive = goal.status === "ACTIVE";
-    const isCompleted = goal.status === "COMPLETED";
-    const isCancelled = goal.status === "CANCELLED";
-
-    const handleCancel = async () => {
-        if (cancelling) return;
-        if (!confirm(`¿Cancelar la meta "${goal.name}"? Su historial se conservará.`)) return;
-        setCancelling(true);
-        try {
-            const res = await cancelGoal(goal.id);
-            if (res.success) {
-                onChange();
-                router.refresh();
-            } else {
-                alert(res.error || "No se pudo cancelar la meta.");
-            }
-        } catch {
-            alert("Error de conexión al cancelar la meta.");
-        } finally {
-            setCancelling(false);
-        }
-    };
-
-    return (
-        <Card className={`p-4 ${isCancelled ? "opacity-60" : ""}`}>
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-3">
-                <div>
-                    <div className="flex items-center gap-2">
-                        {isCompleted && <CheckCircle2 className="h-5 w-5 text-emerald-600" />}
-                        {isCancelled && <XCircle className="h-5 w-5 text-gray-400" />}
-                        {isActive && <Target className="h-5 w-5 text-blue-600" />}
-                        <h3 className="font-semibold">{goal.name}</h3>
-                    </div>
-                    {goal.description && <p className="text-xs text-gray-600 mt-1">{goal.description}</p>}
-                    {goal.deadline && (
-                        <p className="text-xs text-gray-500 mt-1">
-                            Vence: {new Date(goal.deadline).toLocaleDateString("es-MX", { timeZone: "UTC" })}
-                        </p>
-                    )}
-                </div>
-                {isActive && (
-                    <div className="flex flex-wrap gap-2 shrink-0">
-                        <ContributionDialog goalId={goal.id} goalName={goal.name} onChange={onChange} />
-                        <Button variant="ghost" size="sm" onClick={handleCancel} disabled={cancelling}>
-                            {cancelling ? "Cancelando..." : "Cancelar"}
-                        </Button>
-                    </div>
-                )}
-            </div>
-
-            <div className="space-y-1.5">
-                <div className="flex justify-between text-sm">
-                    <span className="font-medium">${formatCents(goal.currentAmount)} de ${formatCents(goal.targetAmount)}</span>
-                    <span className="text-gray-600">{goal.progressPercent.toFixed(0)}%</span>
-                </div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                    <div
-                        className={`h-2 rounded-full transition-all ${isCompleted ? "bg-emerald-600" : isCancelled ? "bg-gray-400" : "bg-blue-600"}`}
-                        style={{ width: `${goal.progressPercent}%` }}
-                    />
-                </div>
-            </div>
-        </Card>
-    );
-}
-
-function GoalDialog({ onChange }: { onChange: () => void }) {
-    const router = useRouter();
-    const [open, setOpen] = useState(false);
-    const [name, setName] = useState("");
-    const [target, setTarget] = useState("");
-    const [deadline, setDeadline] = useState("");
-    const [description, setDescription] = useState("");
-    const [error, setError] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
-
-    const handleSave = async () => {
-        if (loading) return;
-        setError(null);
-        const parsedTarget = parseCents(target);
-        if (!name.trim()) { setError("Nombre requerido"); return; }
-        if (parsedTarget === null || parsedTarget <= 0) { setError("Monto objetivo inválido"); return; }
-        if (deadline) {
-            const trimmedDeadline = deadline.trim();
-            const parsedDate = new Date(`${trimmedDeadline}T00:00:00.000Z`);
-            if (
-                !/^\d{4}-\d{2}-\d{2}$/.test(trimmedDeadline) ||
-                !Number.isFinite(parsedDate.getTime()) ||
-                parsedDate.toISOString().slice(0, 10) !== trimmedDeadline
-            ) {
-                setError("Fecha límite inválida");
-                return;
-            }
-        }
-
-        setLoading(true);
-        try {
-            const res = await saveGoal({
-                name: name.trim(),
-                targetAmount: parsedTarget,
-                deadline: deadline ? new Date(`${deadline.trim()}T00:00:00.000Z`) : null,
-                description: description.trim() || undefined
-            });
-            if (res.success) {
-                setOpen(false);
-                setName(""); setTarget(""); setDeadline(""); setDescription("");
-                onChange();
-                router.refresh();
-            } else {
-                setError(res.error);
-            }
-        } catch {
-            setError("Error de conexión al guardar la meta");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return (
-        <Dialog
-            open={open}
-            onOpenChange={(nextOpen) => {
-                if (!nextOpen && loading) return;
-                setOpen(nextOpen);
-                if (!nextOpen) {
-                    setError(null);
-                    setName("");
-                    setTarget("");
-                    setDeadline("");
-                    setDescription("");
-                }
-            }}
-        >
-            <DialogTrigger asChild>
-                <Button variant="outline" className="w-full sm:w-auto"><Plus className="h-4 w-4 mr-1" /> Nueva meta</Button>
-            </DialogTrigger>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Nueva meta</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-3">
-                    <div>
-                        <Label>Nombre</Label>
-                        <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ej: Horno industrial" />
-                    </div>
-                    <div>
-                        <Label>Monto objetivo</Label>
-                        <Input type="number" step="0.01" min="0" value={target} onChange={e => setTarget(e.target.value)} placeholder="50000" />
-                    </div>
-                    <div>
-                        <Label>Fecha límite (opcional)</Label>
-                        <Input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} />
-                    </div>
-                    <div>
-                        <Label>Descripción (opcional)</Label>
-                        <Input value={description} onChange={e => setDescription(e.target.value)} />
-                    </div>
-                    {error && <p className="text-sm text-red-600">{error}</p>}
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button variant="outline" disabled={loading}>Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={loading}>{loading ? "Guardando..." : "Crear meta"}</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function ContributionDialog({ goalId, goalName, onChange }: { goalId: number; goalName: string; onChange: () => void }) {
-    const router = useRouter();
-    const [open, setOpen] = useState(false);
-    const [amount, setAmount] = useState("");
-    const [note, setNote] = useState("");
-    const [error, setError] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
-
-    const handleSave = async () => {
-        if (loading) return;
-        setError(null);
-        const parsed = parseCents(amount);
-        if (parsed === null || parsed <= 0) { setError("Monto inválido"); return; }
-
-        setLoading(true);
-        try {
-            const res = await addContribution(goalId, parsed, note.trim() || undefined);
-            if (res.success) {
-                setOpen(false);
-                setAmount(""); setNote("");
-                onChange();
-                router.refresh();
-            } else {
-                setError(res.error);
-            }
-        } catch {
-            setError("Error de conexión al registrar la contribución");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return (
-        <Dialog
-            open={open}
-            onOpenChange={(nextOpen) => {
-                if (!nextOpen && loading) return;
-                setOpen(nextOpen);
-                if (!nextOpen) {
-                    setError(null);
-                    setAmount("");
-                    setNote("");
-                }
-            }}
-        >
-            <DialogTrigger asChild>
-                <Button size="sm">Sumar contribución</Button>
-            </DialogTrigger>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Sumar a &quot;{goalName}&quot;</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-3">
-                    <div>
-                        <Label>Monto</Label>
-                        <Input type="number" step="0.01" min="0" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" />
-                    </div>
-                    <div>
-                        <Label>Nota (opcional)</Label>
-                        <Input value={note} onChange={e => setNote(e.target.value)} placeholder="Ej: bono del mes" />
-                    </div>
-                    {error && <p className="text-sm text-red-600">{error}</p>}
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button variant="outline" disabled={loading}>Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={loading}>{loading ? "Guardando..." : "Confirmar"}</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
+    const [search, setSearch] = useState("");
+    const resource = usePaginatedResource(loadGoals, { page, pageSize, search, filters: { status: "open" } }, { enabled: open, onPageClamp: setPage });
+    return <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild><Button id="savings-destination" type="button" role="combobox" aria-label="Seleccionar ahorro" aria-expanded={open} variant="outline" className="w-full justify-start overflow-hidden" disabled={disabled}><span className="truncate">{value === AVAILABLE ? "Ahorro disponible" : selected?.name ?? "Selecciona una meta"}</span></Button></PopoverTrigger>
+        <PopoverContent className="flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden p-0" align="start">
+            <Command shouldFilter={false} className="min-h-0 flex-1">
+                <CommandInput placeholder="Buscar meta…" value={search} maxLength={100} onValueChange={text => { setSearch(text); setPage(1); }} />
+                <CommandList className="min-h-0 flex-1">
+                    {available && <CommandItem value={AVAILABLE} onSelect={() => { onSelect(null); setOpen(false); }}>Ahorro disponible</CommandItem>}
+                    {resource.isPending && <p role="status" className="p-3 text-sm">Cargando metas…</p>}
+                    {!resource.isPending && !resource.error && <CommandEmpty>No hay metas para esta búsqueda.</CommandEmpty>}
+                    {(resource.data?.items ?? []).map(goal => <CommandItem key={goal.id} value={String(goal.id)} onSelect={() => { onSelect(goal); setOpen(false); }}><span className="min-w-0 truncate">{goal.name}</span></CommandItem>)}
+                </CommandList>
+            </Command>
+            {resource.error && <PaginationErrorState error={resource.error} onRetry={resource.refresh} />}
+            {resource.data && <DataPagination {...resource.data} placement="inline" onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1); }} totalLabel="metas" isPending={resource.isPending} />}
+        </PopoverContent>
+    </Popover>;
 }

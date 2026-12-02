@@ -73,7 +73,7 @@ describe("central role permissions", () => {
         const report = await getReportExport({ type: "sales", from: "2026-11-01", to: "2026-11-01" });
         expect(report.success).toBe(false);
 
-        await prisma.savings_movement.create({ data: { amountCents: BigInt(2000), type: "DEPOSIT", registered_by: staff.id } });
+        await prisma.savings_movement.create({ data: { amountCents: BigInt(2000), balanceDirection: "DEPOSIT", registered_by: staff.id } });
         expect(await getPoolBalance()).toEqual({ balance: 0, deposited: 0, withdrawn: 0 });
     });
     it("keeps catalog, inventory and customer grants independent and revokes writes immediately", async () => {

@@ -25,7 +25,7 @@ test.beforeAll(async () => {
             if (status === "DEBT") await pool.query('INSERT INTO debtors ("saleID", "customerID", "amountCents", status, "createdJornadaId") VALUES ($1, $2, 1000, $3, $4)', [sale.id, customer.id, status, jornada.id]);
         }
         await pool.query('INSERT INTO salary ("userID", "amountCents", "payDate", period, "jornadaId", payment_method) VALUES ($1, 1000, CURRENT_DATE, $2, $3, $4)', [userIds[0], name, jornada.id, "CASH"]);
-        await pool.query('INSERT INTO savings_movement ("amountCents", type, description, registered_by, "jornadaId") VALUES (100, $1, $2, $3, $4)', ["DEPOSIT", name, admin.id, jornada.id]);
+        await pool.query('INSERT INTO savings_movement ("amountCents", "balanceDirection", "operationDetails", registered_by, "jornadaId") VALUES (100, $1, $2, $3, $4)', ["DEPOSIT", name, admin.id, jornada.id]);
         await pool.query('INSERT INTO savings_goal (name, "targetAmountCents") VALUES ($1, 10000)', [name]);
     }
 });
@@ -39,7 +39,7 @@ test.afterAll(async () => {
     for (const table of ["products", "supplies", "savings_goal"]) {
         await pool.query(`DELETE FROM ${table} WHERE name LIKE $1`, [`${prefix}%`]);
     }
-    await pool.query("DELETE FROM savings_movement WHERE description LIKE $1", [`${prefix}%`]);
+    await pool.query('DELETE FROM savings_movement WHERE "operationDetails" LIKE $1', [`${prefix}%`]);
     await pool.end();
 });
 
@@ -51,7 +51,7 @@ const modules = [
     { route: "/expenses", label: "gastos" },
     { route: "/debtors", label: "deudores" },
     { route: "/admin/roster", label: "pagos" },
-    { route: "/admin/savings", label: "movimientos" },
+    { route: "/admin/savings", label: "movimientos", tab: "Movimientos" },
     { route: "/admin/savings", label: "metas", tab: "Metas" },
     { route: "/admin/reports", label: "registros" },
     { route: "/admin/statistics", label: "registros" },

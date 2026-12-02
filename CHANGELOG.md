@@ -5,13 +5,21 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.8.6` does not establish
+The repository has no release tags. Package version `0.9.0` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Integrated business savings with available reserves, funded goals, savings
+  allocations, savings-funded CASH expenses, drawer returns and paginated
+  operation history (#46). All operations enforce source balances, advisory
+  locks across jornada, savings pool and expense ledgers, and UUID idempotency.
+- Unit, PostgreSQL integration, adversarial and desktop/mobile Playwright
+  coverage for savings operations, ledger accounting, privacy masking, mobile
+  goal-picker bounds and pagination keyboard isolation.
 
 - Library and technology icons in the README's Technology section.
 
@@ -128,6 +136,8 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.9.0` for integrated business savings (#46).
 
 - Document fresh installations on empty databases across setup, database,
   deployment and CI guides (#68).

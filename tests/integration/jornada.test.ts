@@ -148,10 +148,10 @@ describe("jornada actions", () => {
             data: { amountCents: 5000, category: "Otros", description: "Gasto jornada", date: new Date(), registered_by: adminId, jornadaId: jornada.id, payment_method: "CASH" },
         });
         await prisma.savings_movement.create({
-            data: { amountCents: 3000, type: "DEPOSIT", registered_by: adminId, jornadaId: jornada.id },
+            data: { amountCents: 3000, balanceDirection: "DEPOSIT", registered_by: adminId, jornadaId: jornada.id },
         });
         await prisma.savings_movement.create({
-            data: { amountCents: 1000, type: "WITHDRAW", registered_by: adminId, jornadaId: jornada.id },
+            data: { amountCents: 1000, balanceDirection: "WITHDRAW", registered_by: adminId, jornadaId: jornada.id },
         });
 
         const res = await closeJornada(jornada.id, makeCashCountInput(64000, "integration count"));

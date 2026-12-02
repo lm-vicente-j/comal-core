@@ -151,7 +151,7 @@ flowchart LR
     J --> Y
     U --> M[savings_movement]
     J --> M
-    G[savings_goal] --> GC[goal_contribution]
+    G[savings_goal] --> GC[savings_goal_movement]
 ```
 
 Sale items preserve their unit price, subtotal and recorded ingredient
@@ -178,11 +178,11 @@ See [Database](docs/database.md) for fields and constraints.
 | `nextFreeSaleTicket`, `releaseTicketReservationAction` | Serialized per jornada with `pg_advisory_xact_lock`; reservations persist in PostgreSQL (`setting`) |
 | Checkout, quantity change or cancellation | Eligibility checks and writes share a transaction. Quantity changes and cancellations also lock the sale row |
 | `toDebt`, `payAccount` | Sale and customer ownership checks, status changes and balance updates share a transaction under the active shift lock |
-| `addContribution` | Contribution and possible goal completion share a transaction |
+| `addContribution` | Allocates available savings to a goal and updates `fundingStatus` under the savings pool lock |
 | Analytics | Each result uses a `RepeatableRead` transaction. The timeout is 30 seconds |
 | Shift opening and counts | Opening is serialized. Opening, interim, handover and closing records freeze denominations, server cash summary and tolerance under the shift lock. Closing rejects UNPAID sales under that same lock |
 | Cash handover | Under the jornada advisory lock, verify current custody, lock the receiver user row, check active role/PIN and persistent account lockout, then append the immutable count and participant snapshots. The next custodian is derived from that committed row |
-| Expenses, payroll and savings | Movements coordinate under the active shift lock. Withdrawal checks run in the movement transaction |
+| Expenses, payroll and savings | Drawer transfers lock the open jornada before the savings pool; allocations and savings-funded expenses lock the savings pool. Expense writes across drawer and savings sources share the expense-ledger advisory lock (`acquireExpenseLedgerLock`). Linked goal, expense and receipt writes commit atomically |
 
 [`lib/jornada-cash.ts`](lib/jornada-cash.ts) supplies both the live cash summary
 and the expected amounts frozen inside count transactions. The PostgreSQL

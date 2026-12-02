@@ -51,7 +51,7 @@ describe("Adversarial Round 17 — Jornada and Savings Guarantees", () => {
         await prisma.savings_movement.create({
             data: {
                 amountCents: BigInt("9000000000000000"),
-                type: "DEPOSIT",
+                balanceDirection: "DEPOSIT",
                 registered_by: adminId,
                 jornadaId: priorJornada.id,
             },

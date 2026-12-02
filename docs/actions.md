@@ -222,9 +222,9 @@ or replace its accepted baseline. Opening and closing reject recount references.
 Saving computes and freezes expected cash, difference and configured tolerance
 on the server under the cash-movement lock. Outside tolerance, `note` is required
 before any record is saved or discrepancy amounts are returned. `CashCountView`
-contains serialized receipt fields; expected/difference/result/summary fields
-are omitted without `jornada.viewCash`. Owner-only payroll and savings components
-are masked in Supervisor snapshots.
+contains serialized receipt fields; expected, difference, result and summary
+fields are omitted without `jornada.viewCash`. Non-owner snapshots mask payroll
+and savings components (`savingsOut` and `savingsIn`).
 
 History accepts flat `{ page?, pageSize?, jornadaId?, operatorId?, type? }`
 options, defaults to page 1/size 20, caps size at 50 and clamps pages using
@@ -234,18 +234,18 @@ formulas. Own-record scoping also applies to direct action calls and exports.
 
 ## Savings: [savings.ts](../lib/actions/savings.ts)
 
-| Function                                   | Authorization                                                   | Input and result                                                                                                                                                                                                                           |
-| ------------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `getPoolBalance()`                         | Owner                                                           | balance/deposited/withdrawn. Zeros without owner authorization                                                                                                                                                                             |
-| `getRecentMovements(options)`              | Owner                                                           | Common paginated action result, descending timestamp/ID, serialized amounts and userName                                                                                                                                                   |
-| `saveMovement(amount, type, description?)` | `savings.deposit` for DEPOSIT; owner for WITHDRAW; OPEN jornada | Positive safe-integer amount, DEPOSIT/WITHDRAW, atomic withdrawal balance check, and cumulative pool/jornada safe-integer bounds checks. Revalidates `/admin/savings`, `/(dashboard)` layout, and `/admin/jornada`. Returns `ActionResult` |
-| `getGoalsWithProgress(options)`            | Owner                                                           | Common paginated action result. `filters.status` is ACTIVE (default), inactive or all. All contributions count toward each visible goal                                                                                                    |
-| `saveGoal(data)`                           | Owner                                                           | Optional id, name/targetAmount and optional deadline (`Date`, trimmed `YYYY-MM-DD`, or strict UTC ISO string in years 1900..9999)/description. Returns `ActionResult`                                                                      |
-| `cancelGoal(id)`                           | Owner                                                           | Sets CANCELLED. Returns `ActionResult`                                                                                                                                                                                                     |
-| `addContribution(goalId, amount, note?)`   | Owner                                                           | Valid goal ID and positive safe-integer cents. Locks the goal; the transaction may complete an ACTIVE goal. Returns `ActionResult`                                                                                                         |
+| Function | Authorization | Input and result |
+| --- | --- | --- |
+| `getSavingsOverview()` | Owner | Returns total, reserved, available, deposited/withdrawn balances, open jornada ID and expected drawer cash in `ActionResult` |
+| `getPoolBalance()` | Owner | Returns total balance, deposited and withdrawn amounts, or zeros without owner authorization |
+| `getRecentMovements(options)` | Owner | Paginates pool movements and goal allocations/releases with decoded origin, destination and notes; omits operator names |
+| `performSavingsOperation(input)` | Owner | Accepts UUID `requestId`, type (`deposit`, `assign`, `spend`, `return`), nullable `goalId`, positive safe-integer cents and trimmed note up to 200 characters (required for `spend`; rejects NUL and isolated UTF-16 surrogates). Validates source balance atomically and ensures UUID idempotency |
+| `saveMovement(amount, type, description?, requestId?)` | `savings.deposit` for DEPOSIT; owner for WITHDRAW | Deposits drawer cash into available savings, or spends available savings and creates a bill. Accepts an optional retry `requestId`. Deposits require an OPEN jornada; spending does not |
+| `getGoalsWithProgress(options)` | Owner | Paginates goal targets, reserved balances, spent amounts, `fundingStatus` and capped progress. `filters.status` accepts `ACTIVE` (default), `open` (`ACTIVE`/`COMPLETED`), `inactive` or `all`. Optional positive int4 `filters.goalId` fetches a selected goal outside the visible page |
+| `saveGoal(data)` | Owner | Accepts optional `id`, name, positive target, description and deadline (`Date`, trimmed `YYYY-MM-DD`, or strict UTC ISO string in years 1900–9999); updates serialize under the savings pool lock |
+| `cancelGoal(id)` | Owner | Sets an ACTIVE goal to `CANCELLED` and releases its remaining balance to available savings while keeping history |
+| `addContribution(goalId, amount, note?, requestId?)` | Owner | Allocates available savings to a goal; rejects unfunded allocations. Pass the same `requestId` to retry without duplicating the movement |
 
-Savings read failures can propagate. Goal contributions do not move pool money
-and do not require an open jornada.
 
 ## Settings: [settings.ts](../lib/actions/settings.ts)
 
@@ -357,8 +357,9 @@ CUSTOMER_PREFIX. These helpers do not reserve database identifiers.
 jornada. The result contains:
 
 - Sales, debt collections, expenses and salaries grouped by payment method.
-- Savings deposits from the drawer (`savingsOut`). Withdrawals affect only the
-  savings balance.
+- Savings deposits from the drawer (`savingsOut`) and returns to this drawer
+  (`savingsIn`). Savings-funded expenses carry no `jornadaId` and do not deduct
+  drawer cash.
 - Expected cash and transfers, including accepted handover differences in cash
   (`handoverAdjustment`).
 - Debt created in the jornada.
@@ -413,6 +414,9 @@ comparisons, metrics, statistics and report data.
 | [`lib/utils.ts`](../lib/utils.ts)                                         | cn combines conditional classes and resolves Tailwind conflicts                                                                                                                      |
 | [`lib/monetary.ts`](../lib/monetary.ts)                                   | `roundHalfEven`, `recipeCostCents` and `allocateCents` for exact `BigInt` cent/milliunit arithmetic                                                                                  |
 | [`lib/scaled-values.ts`](../lib/scaled-values.ts)                         | `toSafeInteger`, `parseCents`, `parseMilliunits`, `formatCents`, `formatCurrencyCents` and `formatMilliunits` for safe integer boundary conversion and currency/quantity formatting  |
+| [`lib/savings-ledger.ts`](../lib/savings-ledger.ts)                       | `savingsOperationSchema`, `encodeSavingsReceipt`, `decodeSavingsReceipt`, `sameSavingsOperation`, `goalSavingsTotals` and `savingsCashDelta` for validated savings receipts and totals |
+| [`lib/savings-accounting.ts`](../lib/savings-accounting.ts)               | `readSavingsBalance`, `readSavingsCashFlow` and `readNetSavingsCashOut` for pool, reserved/available and jornada savings cash-flow queries                                           |
+| [`lib/client-request-id.ts`](../lib/client-request-id.ts)                 | `createRequestId` generates UUID v4 retry keys using `crypto.randomUUID` or `crypto.getRandomValues` fallback on HTTP LAN origins                                                    |
 | [`optimistic-sale.ts`](<../app/(dashboard)/pos/optimistic-sale.ts>)       | makeOptimisticSale, isOptimisticSale and salesOptimisticReducer manage local sale overlays                                                                                           |
 | [`use-pos-sale-queue.ts`](<../app/(dashboard)/pos/use-pos-sale-queue.ts>) | usePosSaleQueue queues sequential POS product taps, tracks pending optimistic sales until server confirmation, and enforces a 1-second per-product cooldown after 3 consecutive taps |
 

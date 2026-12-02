@@ -47,7 +47,8 @@
   rename, change or revoke authorized browsers.
 
 - **Administration:** search and page through customers, staff and menu products.
-  Track savings movements and goals. Configure shared bank details.
+  Set aside business cash, reserve it for savings goals, record spending from
+  savings, and return unused money to the drawer. Configure shared bank details.
 
 - **Reporting:** the owner and roles with operational reporting permission can view statistics and filter them by date.
   Export reports as CSV or print them. These features are in beta.

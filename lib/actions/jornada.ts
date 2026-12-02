@@ -161,7 +161,7 @@ function countView(
     const summary = row.cashSummary as JornadaCashSummary;
     const safeSummary = admin
       ? summary
-      : { ...summary, cashSalaries: 0, transferSalaries: 0, savingsOut: 0 };
+      : { ...summary, cashSalaries: 0, transferSalaries: 0, savingsOut: 0, savingsIn: 0 };
     Object.assign(base, {
       expectedAmount: toSafeInteger(row.expectedAmountCents),
       difference: toSafeInteger(row.differenceCents),
@@ -1076,7 +1076,7 @@ const getActiveJornadaWithStatsCached = cache(async () => {
   const safeCash =
     session.user.role === "ADMIN"
       ? cash
-      : { ...cash, cashSalaries: 0, transferSalaries: 0, savingsOut: 0 };
+      : { ...cash, cashSalaries: 0, transferSalaries: 0, savingsOut: 0, savingsIn: 0 };
 
   const currentUserId = Number(session.user.id);
   const isMine = jornada.openedBy === currentUserId;

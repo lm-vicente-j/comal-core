@@ -160,6 +160,10 @@ browser and approve it as the owner. Choose a mobile terminal for the username
 and PIN login mode. Some seeded users may be inactive. These credentials are
 for local demos only. Never run the destructive seed on a real installation.
 
+Seeded savings allocations stay within the generated pool balance.
+Savings-funded expenses create CASH bills without a drawer jornada, so the
+seeded bill count includes those records alongside `SEED_BILLS`.
+
 The seed populates collection metadata on generated PAID sales. It does not
 fabricate denomination counts for historical jornadas. Its destructive reset
 uses TRUNCATE for immutable count rows before rebuilding domain fixtures.

@@ -830,3 +830,43 @@ A production build against a separate disposable build database also passed.
 The seven installation scenarios passed with Playwright-matched Chromium
 159.0.8154.6 (revision 1255), including the TLS proxy and terminal-cookie issuance.
 Lint reported no errors or warnings.
+
+## Integrated savings coverage (2026-12-02)
+
+Savings operations use database-backed Server Actions, ledger helpers and
+client retry IDs across desktop and mobile flows:
+
+- **Unit suites:** `tests/unit/savings-ledger.test.ts` covers operation schema
+  limits, note character rules, receipt encoding/decoding, retry matching, cash
+  conservation and goal balance/spent totals. `tests/unit/client-request-id.test.ts`
+  verifies UUID v4 generation without `crypto.randomUUID` for local HTTP origins.
+- **Integration suite:** `tests/integration/savings.test.ts` checks pool and
+  goal balance rules, source-balance enforcement, linked expenses, closing
+  snapshots, PostgreSQL lock serialization and UUID case normalization.
+- **Adversarial suite:** `tests/adversarial/issue46-savings.test.ts` verifies
+  rejection of NUL and isolated UTF-16 surrogates, safe-integer aggregate bounds
+  when drawer and savings expenses race, supervisor cash-summary masking of
+  `savingsIn`, omission of private goal names from delegated expense reports,
+  caller-supplied retry IDs in `addContribution`, and decoded history searches
+  containing quotes, backslashes and SQL wildcards.
+- **Browser E2E suites:** `tests/e2e/60-savings.spec.ts` exercises persisted
+  deposits, allocations, expenses, returns, overdraft rejection, goal creation
+  and cancellation, consecutive Jornada deposits with 200-character limit
+  enforcement, cross-session open-dialog updates, mobile page-jump isolation,
+  keyboard pagination and mobile goal-picker viewport bounds with 23 goals at
+  320×480. `tests/e2e/98-mobile-pagination-fixed.spec.ts` covers fixed mobile
+  pagination focus restoration across 320px and 800px viewports.
+
+Verified checks on the completed implementation:
+
+- **Vitest:** 607 tests passed across 62 files (`comal_savings_test`).
+- **Playwright:** all 12 cases passed in `60-savings.spec.ts`, followed by a
+  4-case rerun verifying the mobile goal-picker viewport fix and keyboard
+  pagination, plus 5 passing cases in `98-mobile-pagination-fixed.spec.ts`
+  (`comal_savings_test_e2e`, including authentication).
+- **Static checks:** TypeScript, ESLint, `migration-manifest.mjs --check` and
+  `git diff --check` passed.
+
+Remaining focused test boundaries are exhaustive combinations of goal status
+and `goalId` filters, equal history timestamps, out-of-order picker responses
+and concurrent savings returns against cash counts, sales or payroll bounds.

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import prisma from "@/lib/prisma";
-import { acquireJornadaTicketLock } from "@/lib/ticket-reservations";
+import { acquireJornadaTicketLock, acquireSavingsPoolLock } from "@/lib/ticket-reservations";
 
 export function deferred() {
     let resolve!: () => void;
@@ -8,13 +8,13 @@ export function deferred() {
     return { promise, resolve };
 }
 
-export async function waitForAdvisoryWaiters(jornadaId: number, expected: number) {
+export async function waitForAdvisoryWaiters(jornadaId: number, expected: number, namespace = 290001) {
     const deadline = Date.now() + 5000;
     while (Date.now() < deadline) {
         const [row] = await prisma.$queryRaw<Array<{ count: number }>>`
             SELECT count(*)::int AS count FROM pg_locks
             WHERE locktype = 'advisory' AND NOT granted
-                AND classid = 290001::oid AND objid = ${jornadaId}::oid
+                AND classid = ${namespace}::oid AND objid = ${jornadaId}::oid
         `;
         if (row.count >= expected) return;
         await delay(10);
@@ -41,6 +41,33 @@ export async function orderedJornadaActions(jornadaId: number, actions: Array<()
             void promise.catch(() => {});
             pending.push(promise);
             await waitForAdvisoryWaiters(jornadaId, pending.length);
+        }
+        release.resolve();
+        return await Promise.all(pending);
+    } finally {
+        release.resolve();
+        await Promise.allSettled(pending);
+        await blocker;
+    }
+}
+
+/** Observe real pool-lock waiters before releasing competing savings writes. */
+export async function orderedSavingsActions<T>(actions: Array<() => Promise<T>>): Promise<T[]> {
+    const acquired = deferred();
+    const release = deferred();
+    const blocker = prisma.$transaction(async tx => {
+        await acquireSavingsPoolLock(tx);
+        acquired.resolve();
+        await release.promise;
+    }, { timeout: 15000 });
+    await Promise.race([acquired.promise, blocker.then(() => { throw new Error("Savings blocker ended before acquiring lock"); })]);
+    const pending: Promise<T>[] = [];
+    try {
+        for (const action of actions) {
+            const promise = action();
+            void promise.catch(() => {});
+            pending.push(promise);
+            await waitForAdvisoryWaiters(0, pending.length, 290002);
         }
         release.resolve();
         return await Promise.all(pending);

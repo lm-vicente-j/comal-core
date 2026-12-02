@@ -59,7 +59,7 @@ export async function resetDb() {
         // cash_count is protected by an immutable-row trigger; reset fixtures
         // with TRUNCATE (trigger-safe) before removing its referenced jornada/users.
         await tx.$executeRaw`TRUNCATE TABLE "cash_count" RESTART IDENTITY CASCADE`;
-        await tx.goal_contribution.deleteMany();
+        await tx.savings_goal_movement.deleteMany();
         await tx.savings_goal.deleteMany();
         await tx.savings_movement.deleteMany();
         await tx.debtors.deleteMany();

@@ -11,6 +11,7 @@ export const TICKET_RESERVATION_TTL_MS = 15 * 60 * 1000; // 15 minutes
 // savings pool movements across all processes and serverless instances.
 const TICKET_LOCK_NAMESPACE = 290001;
 const SAVINGS_POOL_LOCK_NAMESPACE = 290002;
+const EXPENSE_LEDGER_LOCK_NAMESPACE = 290003;
 
 export type TicketReservationData = {
     token: string;
@@ -83,6 +84,11 @@ export async function lockOpenJornada(tx: Prisma.TransactionClient) {
  */
 export async function acquireSavingsPoolLock(tx: Prisma.TransactionClient): Promise<void> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SAVINGS_POOL_LOCK_NAMESPACE}::int4, 0::int4)`;
+}
+
+/** Serialize the global expense-total check and insert across all funding sources. */
+export async function acquireExpenseLedgerLock(tx: Prisma.TransactionClient): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${EXPENSE_LEDGER_LOCK_NAMESPACE}::int4, 0::int4)`;
 }
 
 /**

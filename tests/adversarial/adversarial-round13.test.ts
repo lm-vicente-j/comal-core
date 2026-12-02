@@ -343,17 +343,4 @@ describe("Adversarial Round 13 — Round 3 Pro Audit Reproduction Tests", () => 
         expect(desktopPos).not.toContain("${formatCents(debtTotal)}");
     });
 
-    // -------------------------------------------------------------------------
-    // T15 (Baja): savings-manager.tsx omite if (loading) return en handleSave
-    // -------------------------------------------------------------------------
-    it("T15: savings-manager dialogs must guard handleSave against concurrent submits with if (loading) return", () => {
-        const source = fs.readFileSync(
-            path.join(ROOT, "app/(dashboard)/admin/savings/savings-manager.tsx"),
-            "utf8",
-        );
-        const handleSaveMatches = source.match(/const handleSave = async \(\) => \{/g) ?? [];
-        const guardedMatches = source.match(/const handleSave = async \(\) => \{\s*if \(loading\) return;/g) ?? [];
-        expect(handleSaveMatches.length).toBeGreaterThan(0);
-        expect(guardedMatches.length).toBe(handleSaveMatches.length);
-    });
 });

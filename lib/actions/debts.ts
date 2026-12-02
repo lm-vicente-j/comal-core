@@ -1,6 +1,7 @@
 "use server"
 import { toSafeInteger } from "@/lib/scaled-values";
 import z from "zod"
+import { readNetSavingsCashOut } from "@/lib/savings-accounting";
 import prisma from "../prisma"
 import { lockOpenJornada } from "../ticket-reservations";
 import { Sale } from "./sales";
@@ -499,8 +500,8 @@ export async function payAccount(
                 tx.bill.aggregate({ where: { jornadaId: activeJornada.id, payment_method: paymentMethod }, _sum: { amountCents: true } }),
                 tx.salary.aggregate({ where: { jornadaId: activeJornada.id, payment_method: paymentMethod }, _sum: { amountCents: true } }),
                 paymentMethod === "CASH"
-                    ? tx.savings_movement.aggregate({ where: { jornadaId: activeJornada.id, type: "DEPOSIT" }, _sum: { amountCents: true } })
-                    : Promise.resolve({ _sum: { amountCents: null } }),
+                    ? readNetSavingsCashOut(tx, activeJornada.id)
+                    : Promise.resolve(BigInt(0)),
                 tx.debtors.aggregate({
                     where: { status: SaleStatus.PAID, paidAt: todayRange },
                     _sum: { amountCents: true },
@@ -534,7 +535,7 @@ export async function payAccount(
                 + nextMethodDebt
                 - (methodBillsAgg._sum.amountCents ?? BigInt(0))
                 - (methodSalariesAgg._sum.amountCents ?? BigInt(0))
-                - (depositsAgg._sum.amountCents ?? BigInt(0));
+                - depositsAgg;
             const nextTodayPayments = (todayPaymentsAgg._sum.amountCents ?? BigInt(0)) + totalToCollect;
             const nextCustomerBalance = (customerRow?.currentBalanceCents ?? BigInt(0)) - totalToCollect;
 

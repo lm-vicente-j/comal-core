@@ -190,11 +190,21 @@ or automatically created expense row.
 
 ## Savings and jornada
 
-Ahorros paginates pool movements and goals separately. The goal list can show
-active, inactive or all goals; pool totals include all movements.
-Deposits move cash from the drawer to the pool. Withdrawals reduce the pool
-balance only. Pool movements require an OPEN jornada. Goal contributions are
-separate from pool money.
+Ahorros connects available reserves and savings goals to the business cash ledger.
+The owner views total savings, reserved goal balances and available money.
+Metas displays the available balance and paginated goal cards. Movimientos paginates
+origin, destination, amount, purpose and date without exposing operator names.
+The goal picker searches and paginates independently inside its popover.
+
+- **Apartar dinero:** moves cash from the open jornada into a goal or available savings.
+- **Asignar a meta:** allocates available savings to a goal without changing drawer cash or total savings.
+- **Usar ahorro:** records a CASH expense funded by savings and deducts the selected reserve without charging the drawer.
+- **Devolver a caja:** deducts the selected reserve and adds cash to the open jornada.
+- **Cancelar meta:** confirms cancellation on active goal cards and releases any remaining reserve to available savings.
+
+Allocations, spending and cancellations work even when no jornada is open. The server validates source balances and deduplicates retries by request UUID. Goal cards separate the remaining reserved balance from amounts spent; progress combines both up to 100%, and returned amounts do not count toward progress.
+
+Staff with `savings.deposit` use a deposit-only screen and the Jornada deposit control. They cannot view balances or goals, allocate funds, spend savings or return cash. All savings records persist in PostgreSQL through the savings ledger.
 
 Jornada has Hoy and Historial tabs. Hoy keeps the cash and transfer summaries,
 sales totals by placing employee, and collections by receiving employee. A

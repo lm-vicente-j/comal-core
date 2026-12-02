@@ -1,4 +1,5 @@
 "use server";
+import { readNetSavingsCashOut } from "@/lib/savings-accounting";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@/app/generated/prisma/client";
@@ -6,7 +7,7 @@ import { BillSchema } from "./schemas";
 import { actionFail, actionOk, type ActionResult } from "../action-result";
 import { auth } from "../auth";
 import { toBusinessCalendarDate } from "../analytics";
-import { lockOpenJornada } from "../ticket-reservations";
+import { acquireExpenseLedgerLock, lockOpenJornada } from "../ticket-reservations";
 import { toSafeInteger } from "@/lib/scaled-values";
 import z from "zod";
 import { createPaginationSchema, getPaginationMeta, getPaginationOffset, escapeListSearch, type PaginationOptions } from "@/lib/pagination";
@@ -60,6 +61,7 @@ export async function saveExpense(data: {
     const txResult = await prisma.$transaction(async (tx): Promise<ActionResult> => {
       const activeJornada = await lockOpenJornada(tx);
       if (!activeJornada) return actionFail("NO_OPEN_JORNADA");
+      await acquireExpenseLedgerLock(tx);
 
       const [
         jornadaRow,
@@ -83,8 +85,8 @@ export async function saveExpense(data: {
         tx.bill.aggregate({ where: { jornadaId: activeJornada.id, payment_method: method }, _sum: { amountCents: true } }),
         tx.salary.aggregate({ where: { jornadaId: activeJornada.id, payment_method: method }, _sum: { amountCents: true } }),
         method === "CASH"
-          ? tx.savings_movement.aggregate({ where: { jornadaId: activeJornada.id, type: "DEPOSIT" }, _sum: { amountCents: true } })
-          : Promise.resolve({ _sum: { amountCents: null } }),
+          ? readNetSavingsCashOut(tx, activeJornada.id)
+          : Promise.resolve(BigInt(0)),
       ]);
 
       const nextAllBills = (allBillsAgg._sum.amountCents ?? BigInt(0)) + amountBig;
@@ -94,7 +96,7 @@ export async function saveExpense(data: {
         + (methodDebtAgg._sum.amountCents ?? BigInt(0))
         - nextMethodBills
         - (methodSalariesAgg._sum.amountCents ?? BigInt(0))
-        - (depositsAgg._sum.amountCents ?? BigInt(0));
+        - depositsAgg;
 
       if (!isSafeBigInt(nextAllBills) || !isSafeBigInt(nextMethodBills) || !isSafeBigInt(nextExpected)) {
         return actionFail("INVALID_INPUT");
