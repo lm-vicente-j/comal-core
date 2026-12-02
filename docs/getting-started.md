@@ -5,14 +5,12 @@ collation support and Node.js `26.14.0` LTS, pinned in [`.nvmrc`](../.nvmrc).
 If you use nvm, run `nvm install` and `nvm use` from the repository root.
 
 For a production build, use [Deployment](deploy.md). For database fields and
-migration limits, use [Database](database.md).
+schema setup, use [Database](database.md).
 
 ## 1. Create a development database
 
-If a local development database already has the data you need, reuse it and
-skip the destructive seed in step 4. Review pending migrations before applying
-them. For a fresh setup, create an empty database named `comal_pos`, or put your
-chosen name in both connection URLs. With PostgreSQL's CLI and the `postgres` role available:
+Create an empty database named `comal_pos`, or put your chosen name in both
+connection URLs. With PostgreSQL's CLI and the `postgres` role available:
 
 ```bash
 createdb -h localhost -p 5432 -U postgres comal_pos
@@ -104,13 +102,10 @@ npx prisma migrate dev
 
 The install's `postinstall` script generates the ignored
 `app/generated/prisma` client. The migration command applies committed migrations
-and may offer to create another if the schema differs. Use a development database.
+to the development database.
 
-The committed migrations support a fresh installation on an empty database.
-They do not guarantee an upgrade from an older populated schema. For example,
-the cash cut migration adds required fields without filling existing rows.
-Review [Schema maintenance](database.md#schema-maintenance) before applying
-migrations to existing data.
+The committed migrations are intended only for fresh installations on an empty
+database. See [Schema maintenance](database.md#schema-maintenance).
 
 ## 4. Create the owner or optional demo accounts
 

@@ -215,36 +215,15 @@ installation state remain intact. Users must sign in and authorize staff
 browsers again because host-only cookies do not transfer between domains. Keep
 the database and installation marker unchanged.
 
-## Existing database upgrades
+## Database setup
 
-The committed migrations support fresh installations on an empty database.
-An upgrade from an older populated schema is not guaranteed. Review the SQL
-and plan any required data conversion before running the build against it.
+The committed migrations are intended only for fresh installations on an empty
+database. Use PostgreSQL with ICU support for CRM name ordering.
 
-The CRM name-ordering migration requires PostgreSQL built with ICU support.
-The guest ticket migration assigns account IDs to existing open guest sales.
-
-Review migrations before building against an existing database. In particular,
-[`20261028120000_cash_cut_payment_methods_and_debt_tracking`](../prisma/migrations/20261028120000_cash_cut_payment_methods_and_debt_tracking/migration.sql)
-adds required columns without a data backfill. It fails if `bill`, `salary` or
-`debtors` already contains rows. Converting `sales.payment_method` to an enum
-also fails for values other than CASH/TRANSFER.
-
-The [cash-count migration](../prisma/migrations/20261125140000_cash_counts_collection_attribution/migration.sql)
-adds nullable sales payment metadata and a new append-only `cash_count` table,
-its enum, foreign keys, indexes and mutation-blocking trigger. It leaves old
-sales metadata null and does not synthesize historical counts. Legacy direct
-payments fall back to their original jornada when `paidJornadaId` is null.
-Apply the SQL migration: schema push alone does not install the immutable trigger.
-
-The handover migrations add HANDOVER to the count enum before adding the
-receiver FK, participant-name snapshots and handover constraints. Apply both
-committed migrations in order; existing count rows retain null handover fields.
-No existing count is updated or deleted.
-
-The repository does not provide an automatic upgrade path for those records.
-Prepare a migration plan that preserves existing data before deploying to a populated
-database. The destructive demo seed is not a production migration tool.
+Run `npx prisma migrate deploy` to install the schema and custom SQL, including
+the cash-count immutability trigger. `npm run build` runs this command too.
+Schema push alone does not install the trigger. The optional demo seed runs
+separately and is intended for disposable development databases.
 
 ## Runtime behavior
 
@@ -323,5 +302,5 @@ job runs pure, integration, property, fuzz and server-adversarial suites. E2E
 runs separately with its own database. Both test jobs upload reports and failure
 evidence from `ci_results/`, retained for seven days; ordinary failures block
 their job. Intensive generated profiles and benchmarks are opt-in. See
-[CI checks](testing.md#continuous-integration). Production migration and upgrade
-precautions above still apply. Mirroring remains independent of check results.
+[CI checks](testing.md#continuous-integration). Mirroring remains independent of
+check results.

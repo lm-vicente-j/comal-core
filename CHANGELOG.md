@@ -5,7 +5,7 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.8.5` does not establish
+The repository has no release tags. Package version `0.8.6` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
@@ -128,6 +128,10 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Document fresh installations on empty databases across setup, database,
+  deployment and CI guides (#68).
+- Set the package version to `0.8.6` for installation documentation.
 
 - Set the package version to `0.8.5` for mobile Jornada name truncation.
 

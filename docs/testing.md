@@ -592,7 +592,7 @@ databases. Never substitute a shared or production connection.
 The five check names above can be required by branch protection after the
 workflow has run successfully. This change does not configure branch rules,
 deploy, or gate the existing private mirror workflow. A green build validates
-fresh installations, not upgrades of populated production databases.
+fresh installations.
 
 ### CI regression tracking
 

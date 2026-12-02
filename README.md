@@ -54,8 +54,9 @@
 
 ## Project status
 
-> **The application is in development.** [package.json](package.json) records its
-> current version. No release tags have been published.
+> **Comal Core is open-source software.**
+> [package.json](package.json) records its current version. No release tags have
+> been published.
 
 The browser must reach a running application server. The server needs PostgreSQL.
 Both services can run locally.
@@ -130,9 +131,7 @@ cd comal-core
 
 ### 2. Create a database and configure the environment
 
-Reuse an existing local development database when it already contains the data
-you need; skip the optional destructive seed. For a fresh installation, create
-an empty development database. If PostgreSQL's CLI and the `postgres`
+Create an empty development database. If PostgreSQL's CLI and the `postgres`
 role are available:
 
 ```bash
@@ -180,12 +179,8 @@ npm ci
 npx prisma migrate dev
 ```
 
-For a fresh installation, use an empty development database. For existing
-local data, review and apply pending committed migrations with
-`npx prisma migrate deploy` and skip the seed. An upgrade from an older
-populated schema is not guaranteed.
-Read [Schema maintenance](docs/database.md#schema-maintenance) before applying
-migrations to existing data.
+The committed migrations are intended only for fresh installations on an empty
+database. See [Schema maintenance](docs/database.md#schema-maintenance).
 
 ### 4. Create the owner or optional demo accounts
 

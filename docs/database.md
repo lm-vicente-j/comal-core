@@ -116,7 +116,7 @@ cancellation of an open debt. It is not a view recalculated from debtor rows.
 | `sales.createdAt`                                            | Timestamp(6). Analytics groups dates in America/Mexico_City                                                                             |
 | `bill.date`, `salary.payDate`                                | Nullable calendar dates without time of day                                                                                             |
 | `debtors.createdAt`, `debtors.paidAt`                        | Timestamp(6). Debt collection time; `paidJornadaId` and `collectedBy` are null until collection                                         |
-| `sales.paidAt`, `sales.paidJornadaId`, `sales.collectedBy`   | Direct payment time, receiving jornada and authenticated collector; null `paidJornadaId` preserves legacy fallback to `sales.jornadaId` |
+| `sales.paidAt`, `sales.paidJornadaId`, `sales.collectedBy`   | Direct payment time, receiving jornada and authenticated collector |
 | `customer.lastConsumption`, `registeredDate`                 | Nullable calendar dates                                                                                                                 |
 | Jornada times, savings times/deadlines and user registration | DateTime. Defaults/nullability are defined in the schema                                                                                |
 
@@ -142,13 +142,13 @@ in the active shift across midnight.
 | Field | SQL / Prisma type | Rule |
 | --- | --- | --- |
 | `paidAt` | nullable `TIMESTAMP(6)` / `DateTime?` | Server payment timestamp; original `createdAt` remains unchanged |
-| `paidJornadaId` | nullable `INTEGER` / `Int?` | Receiving jornada, FK to `jornada.id`; null legacy values use `sales.jornadaId` for direct receipts |
+| `paidJornadaId` | nullable `INTEGER` / `Int?` | Receiving jornada, FK to `jornada.id`; direct-receipt queries use `sales.jornadaId` when null |
 | `collectedBy` | nullable `INTEGER` / `Int?` | Authenticated collecting user, FK to `users.id`; separate from `placedBy` |
 
 The receiving-jornada lookup has `sales_paidJornadaId_idx`. Collection FKs use
 NO ACTION on update/delete. Payment actions set all three fields in their
-transaction; caller input cannot assign another collector. Existing rows are
-not backfilled. Date-based sales reporting continues to use `createdAt`.
+transaction; caller input cannot assign another collector. Date-based sales
+reporting uses `createdAt`.
 
 ### Immutable `cash_count`
 
@@ -216,10 +216,10 @@ index (`jornada_one_open_idx`) allows at most one `OPEN` jornada at a time.
 as integer cents. `requestId` is unique and `payloadHash` binds an idempotent
 retry to its original jornada, operator, type and payload. PostgreSQL rejects
 UPDATE and DELETE on cash counts; foreign keys use RESTRICT so linked jornadas,
-operators and prior recounts cannot be removed. Opening, interim, handover and closing
-counts are saved atomically with their cutoff and server cash snapshot. Legacy
-jornadas have no synthesized cash count rows. Accepted HANDOVER differences
-adjust subsequent expected cash; the original opening amount stays unchanged.
+operators and prior recounts cannot be removed. Opening, interim, handover and
+closing counts are saved atomically with their cutoff and server cash snapshot.
+Accepted HANDOVER differences adjust subsequent expected cash; the original
+opening amount stays unchanged.
 
 Shared CLABE is stored under the `CLABE` key and the count tolerance (integer
 cents, default zero) under `CASH_COUNT_TOLERANCE_CENTS` in `setting`. The table
@@ -229,8 +229,8 @@ labels stay in `localStorage`. The `AUTH_LOCKOUT:<userId>` keys hold
 failed login and handover PIN attempts for known accounts.
 
 CRM name sorting uses the PostgreSQL ICU collation `comal_customer_name_es`,
-with the customer ID as a tie-breaker. The migrations add this collation and
-assign a shared ticket UUID to the lines of each existing open guest ticket.
+with the customer ID as a tie-breaker. Lines in the same guest account share
+a ticket UUID.
 
 ## Test database boundaries
 
@@ -249,9 +249,8 @@ schema setup and the populated-database warning.
 
 ## Schema maintenance
 
-The committed migrations support fresh installations on an empty database.
-They do not guarantee upgrades from older populated schemas. Review their SQL
-and prepare any required data conversion before applying them to existing data.
+The committed migrations are intended only for fresh installations on an empty
+database.
 
 | Task                  | Command or source                                                                     |
 | --------------------- | ------------------------------------------------------------------------------------- |
@@ -261,34 +260,9 @@ and prepare any required data conversion before applying them to existing data.
 | Demo data             | `prisma/seed.ts` destructively replaces domain data in DATABASE_URL                   |
 | Sequence repair       | `prisma/sequence_fix.ts` resets selected ID sequences manually. Build does not run it |
 
-The [cash cut migration](../prisma/migrations/20261028120000_cash_cut_payment_methods_and_debt_tracking/migration.sql)
-adds required methods to bill/salary, a required salary jornada and a required
-debt creation jornada, without filling existing rows. It fails if those tables
-contain data. The sales payment method cast also rejects values outside
-CASH/TRANSFER.
-
-The [collection and cash-count migration](../prisma/migrations/20261125140000_cash_counts_collection_attribution/migration.sql)
-is additive: nullable payment fields, the count enum/table, FKs, indexes and
-immutability trigger. It preserves existing data and leaves historical counts
-absent. Legacy direct receipts use their original jornada only when the new
-receiving-jornada field is null. Apply committed migrations rather than schema
-push so the trigger is installed. The demo seed is not an upgrade step.
-
-The [handover enum migration](../prisma/migrations/20261126120000_cash_handover_enum/migration.sql)
-adds HANDOVER before the [participant migration](../prisma/migrations/20261126120100_cash_handovers/migration.sql)
-references that value in its constraint. The participant migration adds the
-receiver FK and frozen names without rewriting existing count rows or disabling
-the immutability trigger. Historical counts keep null handover fields.
-
-The user identifier migration fails if existing non-NULL email or username
-values are duplicated. Resolve duplicates manually; no automatic resolution
-policy is provided. If the migration fails, use normal Prisma migration recovery
-before deploying it again.
-
-The repository does not supply a general data-preserving upgrade plan. The
-destructive demo seed does not replace one. When using `prisma db push` for
-tests, also apply custom SQL including the Spanish collation, unique indexes,
-installation constraints and cash-count immutability trigger;
+Apply the committed migrations to install the schema, Spanish collation, unique
+indexes, installation constraints and cash-count immutability trigger.
+When using `prisma db push` for tests, also apply the custom SQL;
 [Testing](testing.md) lists the commands.
 
 `prisma/migrations/` records schema history.
