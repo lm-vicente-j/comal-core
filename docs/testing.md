@@ -596,6 +596,10 @@ fresh installations, not upgrades of populated production databases.
 
 ### CI regression tracking
 
+The mobile Jornada menu shows up to 12 characters of the shift opener's name,
+followed by `...` when the name is longer. The corresponding browser case
+asserts the displayed text and the menu's horizontal bounds at 320px.
+
 Unannotated regression failures remain blocking. Tracking a failure in an issue
 does not authorize skipping it, filtering it out or suppressing its exit status.
 The documented cash-review and CLABE tests explicitly record expected failures;

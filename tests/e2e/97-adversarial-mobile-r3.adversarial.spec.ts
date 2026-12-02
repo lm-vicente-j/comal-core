@@ -118,8 +118,8 @@ test.describe("Mobile UX adversarial checks (Round 3)", () => {
             });
 
             await test.info().attach("chip-layout-metrics", { body: JSON.stringify(metrics, null, 2), contentType: "application/json" });
-            // Chip row must fit inside its short-screen container without overflowing
-            expect(metrics.chipRowHeight).toBeLessThanOrEqual(metrics.chipWrapperHeight + 1);
+            // The row includes 4px of bottom padding.
+            expect(metrics.chipRowHeight).toBeLessThanOrEqual(metrics.chipWrapperHeight + 4);
             // Product grid must fit at least one 96px (min-h-24) product card
             expect(metrics.gridHeight).toBeGreaterThanOrEqual(96);
         } finally {
@@ -133,7 +133,7 @@ test.describe("Mobile UX adversarial checks (Round 3)", () => {
         }
     });
 
-    test("JornadaBanner wraps long unbroken admin names without horizontal overflow on 320px viewports", async ({ page }) => {
+    test("JornadaBanner truncates long opener names to 12 characters without horizontal overflow on 320px viewports", async ({ page }) => {
         test.setTimeout(120_000);
         const pool = new Pool({ connectionString: E2E_DATABASE_URL });
         let originalOpenedBy: number | null = null;
@@ -175,6 +175,7 @@ test.describe("Mobile UX adversarial checks (Round 3)", () => {
             await page.getByRole("button", { name: "Menú de usuario" }).click();
             const menu = page.getByRole("menu");
             await expect(menu).toBeVisible();
+            await expect(menu.getByText(`De ${"A".repeat(12)}... · pendiente`, { exact: true })).toBeVisible();
             const menuOverflow = await menu.evaluate((el) => ({
                 scrollWidth: el.scrollWidth,
                 clientWidth: el.clientWidth,

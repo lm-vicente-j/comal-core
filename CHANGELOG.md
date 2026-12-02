@@ -5,7 +5,7 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.8.4` does not establish
+The repository has no release tags. Package version `0.8.5` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
@@ -87,6 +87,9 @@ is defined.
 
 ### Fixed
 
+- Limit shift opener names in the mobile Jornada menu to 12 characters followed
+  by `...`, with browser coverage for the displayed name and menu bounds.
+
 - Vertically align the README logo with the project title using a 40px image
   and GitHub-compatible inline alignment.
 
@@ -125,6 +128,8 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.8.5` for mobile Jornada name truncation.
 
 - Set the package version to `0.8.4` for the README header alignment.
 

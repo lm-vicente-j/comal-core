@@ -132,6 +132,13 @@ export default async function JornadaBanner({
   if (!data) return null;
 
   if (mobile) {
+    const openerName = data.state === "OTHER_OPEN"
+      ? Array.from(data.jornada.openedByUser?.name ?? "")
+      : [];
+    const displayedName = openerName.length > 12
+      ? `${openerName.slice(0, 12).join("")}...`
+      : openerName.join("");
+
     return (
       <DropdownMenuItem
         asChild
@@ -145,8 +152,8 @@ export default async function JornadaBanner({
               : `Jornada #${data.jornada.id}`}
             {data.state === "OTHER_OPEN" && (
               <span className="block text-xs text-amber-800">
-                {data.jornada.openedByUser?.name
-                  ? `De ${data.jornada.openedByUser.name} · pendiente`
+                {displayedName
+                  ? `De ${displayedName} · pendiente`
                   : "Pendiente de cerrar"}
               </span>
             )}

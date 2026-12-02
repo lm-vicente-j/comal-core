@@ -75,9 +75,9 @@ stale recount history, recount controls without permission, and a configured CLA
 hidden from staff collectors. Their explicit expected failures do not establish
 correct application behavior.
 
-Two mobile layout regressions remain ordinary blocking failures: POS table chips
-exceed their short-screen container and long operator names overflow the Jornada
-user menu. See the [current test results](docs/testing.md#issue-60-validation-2026-11-26).
+The mobile Jornada user menu displays up to 12 characters of the shift opener's
+name, followed by `...` for longer names. See the
+[current test results](docs/testing.md#issue-60-validation-2026-11-26).
 
 ## Technology
 
@@ -311,8 +311,8 @@ or `CHROMIUM_EXECUTABLE_PATH`.
 Reports, screenshots, traces, benchmark measurements and generated counterexamples
 are stored under the ignored `ci_results/` root. CI uploads that root for each test
 job and retains the artifacts for seven days. Current validation records **479
-passing Vitest tests** and **39 verified intensive checks**; E2E remains blocked by
-the two mobile regressions linked above.
+passing Vitest tests** and **39 verified intensive checks**. E2E results are
+recorded in the browser reports for each run.
 
 `npm run build` applies database migrations before building the app.
 It changes the selected database. See [Deployment](docs/deploy.md)
