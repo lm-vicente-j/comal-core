@@ -119,6 +119,11 @@ Copy-Item .env.example .env
 cp .env.example .env
 ```
 
+Set `AUTH_URL=http://localhost:3000` and `AUTH_TRUST_HOST=true` locally, then
+open that exact origin. Preview and production also require `AUTH_URL`.
+HTTPS requires a proxy that overwrites host/protocol headers with canonical
+values. See [Deployment](docs/deploy.md).
+
 Set `DATABASE_URL` and `DIRECT_URL` to your development database in `.env`.
 For a local instance, both can use the same URL. Generate three independent secrets for authentication, installation, and PIN lookup:
 
@@ -152,8 +157,10 @@ migrations to existing data.
 
 ### 4. Create the owner or optional demo accounts
 
-For a real installation, start the app and create the owner through the one-time
-setup form. For a disposable local development database, the optional seed
+For a real installation, provision the database, configure the environment and
+domain, apply migrations, and verify HTTPS and proxy settings. At `/login`,
+resolve pending checks and create the owner when the setup form appears.
+For a disposable local development database, the optional seed
 creates demo accounts and sample data instead:
 
 ```bash

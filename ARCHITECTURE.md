@@ -8,20 +8,51 @@ CRM, Inventory, Menu and Debtors table owners explicitly opt out of React
 Compiler memoization while using TanStack Table v8's mutable instance API.
 Other components retain the normal compiler/lint behavior.
 
+`scripts/server.mjs` starts the Node HTTP server and prepares Next.js.
+`lib/http-server.mjs` validates HTTP and upgrade headers before Next.js normalizes
+paths. It shares `lib/canonical-origin.mjs` with `proxy.ts`; app modules use its
+TypeScript wrapper. Validated host headers are normalized for Next's Server
+Action CSRF check. Runtime checks use a compiled migration manifest. If a
+migration file is missing, verification fails; the manifest keeps the list of
+required migrations fixed.
+
 ## Request flow
 
 ```mermaid
-flowchart LR
-    B[Desktop or mobile browser] --> P[proxy.ts: session and route permissions]
-    P --> R[App Router pages and layouts]
-    B --> A[Server Actions]
-    R --> A
-    R --> D[Prisma client and pg adapter]
-    A --> D
-    D --> DB[(PostgreSQL)]
-    B --> H[Auth.js credentials handlers]
-    H --> D
+flowchart TB
+    subgraph CLIENT["Client"]
+        B["Desktop or mobile browser<br/>UI, forms and polling"]
+    end
+    subgraph SERVER["Node.js application server"]
+        E["scripts/server.mjs<br/>Load environment; create server; prepare Next.js; listen"]
+        E -. "Starts server with header guard" .-> I["lib/http-server.mjs<br/>Original-header validation and canonical host normalization"]
+        I --> N["Next.js normalization and routing"]
+        N --> P["proxy.ts<br/>Origin, readiness, session and route permissions"]
+        N -->|"Excluded assets"| S["Static, image and icon handlers"]
+        P --> R["Server Components, Server Actions and Auth.js<br/>Independent readiness, authorization and input checks as required"]
+        P -. "Data for readiness and session checks" .-> D["Prisma client and pg adapter"]
+        R -. "Server-side reads and writes" .-> D
+    end
+    B -->|"HTTP navigation and action/auth requests"| I
+    R -->|"HTML, RSC data, JSON or redirect"| B
+    S -->|"Asset response"| B
+    D <--> DB[("PostgreSQL")]
 ```
+
+Both navigation and Server Action requests enter the same Node server. For the
+startup steps, external HTTPS proxy, validation outcomes and response branches,
+see the [detailed request-flow diagram](docs/middleware.md#application-startup-and-request-flow).
+
+[`lib/deployment.ts`](lib/deployment.ts) checks the runtime database, migrations
+and checksums, secrets, canonical origin, and installation marker on each request.
+`/login` shows diagnostics, first-owner setup, or login. Diagnostics run before
+Auth.js.
+
+`lib/canonical-origin.ts` validates original host headers and redirect targets.
+Incompatible hosts or protocols return 421; incomplete configuration blocks
+operations with 503. Session and terminal cookies are host-only, with security
+attributes set from the canonical protocol. Migrations and bootstrap eligibility
+rules remain unchanged.
 
 [`proxy.ts`](proxy.ts) uses [`app/auth.config.ts`](app/auth.config.ts) to check
 sessions and route access. Guests can reach `/login`. Authenticated users denied
@@ -31,7 +62,7 @@ Server Components load page data. Client Components handle dialogs, filters,
 optimistic updates and action calls. Paginated lists load through client calls
 to Server Actions. Each action checks its own session or role; route permissions
 do not replace these checks. Auth.js exposes GET and POST
-handlers through [`app/api/auth/route.ts`](app/api/auth/route.ts).
+handlers through [`app/api/auth/[...nextauth]/route.ts`](app/api/auth/[...nextauth]/route.ts).
 
 ## Code map
 

@@ -9,6 +9,8 @@ import { readAccountAttempts, updateAccountAttempts, persistentRateLimitStatus, 
 import { createPinLookupHash, sha256 } from "./auth-crypto";
 export { createPinLookupHash } from "./auth-crypto";
 
+import { requestIsReady } from "./deployment-request";
+
 const TERMINAL_COOKIE = "comal_terminal";
 const PIN = /^\d{6}$/;
 
@@ -57,6 +59,7 @@ export async function isAccountLockedOut(identifier: string, role?: string) {
 }
 
 export async function authorizeCredentials(credentials: Record<string, unknown>) {
+  if (!(await requestIsReady())) return null;
   const parsed = credentialsSchema.safeParse(credentials);
   if (!parsed.success) return null;
   const input = parsed.data;

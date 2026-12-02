@@ -4,6 +4,8 @@ import { CAPABILITIES, DEFAULT_ROLE_PERMISSIONS, isConfigurable, type Capability
 import type { UserRole } from "@/lib/auth-types";
 import { redirect } from "next/navigation";
 
+import { requestIsReady } from "./deployment-request";
+
 export interface AuthorizationContext {
   userId: number;
   role: UserRole;
@@ -16,6 +18,7 @@ export interface AuthorizationContext {
  * state is trusted from a stale client payload.
  */
 export async function getCurrentAuthorization(): Promise<AuthorizationContext | null> {
+  if (!(await requestIsReady())) return null;
   const session = await auth();
   if (!session?.user?.id || !["ADMIN", "SUPERVISOR", "STAFF"].includes(session.user.role)) return null;
   const role = session.user.role as UserRole;

@@ -9,13 +9,17 @@ import { actionFail, actionOk, type ActionResult } from "@/lib/action-result";
 import { sha256 } from "@/lib/auth-crypto";
 import { persistentRateLimitStatus, recordPersistentFailedAttempt } from "@/lib/auth-lockout";
 
+import { canonicalOrigin } from "@/lib/canonical-origin";
+import { requestIsReady } from "@/lib/deployment-request";
+
 const REQUEST_COOKIE = "comal_terminal_request";
 const TERMINAL_COOKIE = "comal_terminal";
 const REQUEST_TTL_MS = 10 * 60 * 1000;
-const secureCookies = process.env.NODE_ENV === "production";
+function secureCookies() { return canonicalOrigin().protocol === "https:"; }
 const terminalTypeSchema = z.enum(["FIXED", "MOBILE"]);
 
 async function requireOwner(): Promise<number | null> {
+  if (!(await requestIsReady())) return null;
   const session = await auth();
   if (session?.user?.role !== "ADMIN" || !session.user.id) return null;
   const id = Number(session.user.id);
@@ -40,6 +44,7 @@ export interface TerminalRequestSummary {
 
 /** Only describe authorization belonging to this browser's HttpOnly cookie. */
 export async function getBrowserTerminalAccess(): Promise<ActionResult<{ type: "FIXED" | "MOBILE" | null }>> {
+  if (!(await requestIsReady())) return actionFail("DEPLOYMENT_UNAVAILABLE");
   try {
     const token = (await cookies()).get(TERMINAL_COOKIE)?.value;
     if (!token) return actionOk({ type: null });
@@ -54,6 +59,7 @@ export async function getBrowserTerminalAccess(): Promise<ActionResult<{ type: "
 }
 
 export async function requestTerminalLink(): Promise<ActionResult<{ requestId: string; expiresAt: string }>> {
+  if (!(await requestIsReady())) return actionFail("DEPLOYMENT_UNAVAILABLE");
   try {
     const cookieStore = await cookies();
     const existingTerminalToken = cookieStore.get(TERMINAL_COOKIE)?.value;
@@ -83,7 +89,7 @@ export async function requestTerminalLink(): Promise<ActionResult<{ requestId: s
       select: { id: true, expiresAt: true },
     });
     cookieStore.set(REQUEST_COOKIE, token, {
-      httpOnly: true, secure: secureCookies, sameSite: "strict", path: "/", maxAge: Math.ceil(REQUEST_TTL_MS / 1000),
+      httpOnly: true, secure: secureCookies(), sameSite: "strict", path: "/", maxAge: Math.ceil(REQUEST_TTL_MS / 1000),
     });
     return actionOk({ requestId: linkRequest.id, expiresAt: linkRequest.expiresAt.toISOString() });
   } catch {
@@ -97,6 +103,7 @@ export async function getTerminalLinkStatus(requestId: string): Promise<ActionRe
   expiresAt: string;
 }>> {
   if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return actionFail("Invalid request");
+  if (!(await requestIsReady())) return actionFail("DEPLOYMENT_UNAVAILABLE");
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get(REQUEST_COOKIE)?.value;
@@ -116,7 +123,7 @@ export async function getTerminalLinkStatus(requestId: string): Promise<ActionRe
     }
     if (status === "APPROVED" && request.expiresAt > new Date() && request.terminal?.active && request.terminal.tokenHash === tokenHash) {
       cookieStore.set(TERMINAL_COOKIE, token, {
-        httpOnly: true, secure: secureCookies, sameSite: "strict", path: "/", maxAge: 365 * 24 * 60 * 60,
+        httpOnly: true, secure: secureCookies(), sameSite: "strict", path: "/", maxAge: 365 * 24 * 60 * 60,
       });
       cookieStore.delete(REQUEST_COOKIE);
       return actionOk({ status, terminal: { id: request.terminal.id, name: request.terminal.name, type: request.terminal.type }, expiresAt: request.expiresAt.toISOString() });

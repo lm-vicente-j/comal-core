@@ -30,7 +30,7 @@ describe("Security headers, error sanitization and query limits (Issue #17)", ()
         expect(headerMap.get("X-Frame-Options")).toBe("DENY");
         expect(headerMap.get("X-Content-Type-Options")).toBe("nosniff");
         expect(headerMap.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
-        expect(headerMap.get("Strict-Transport-Security")).toContain("max-age=");
+        expect(headerMap.has("Strict-Transport-Security")).toBe(false);
         expect(headerMap.get("Permissions-Policy")).toContain("camera=()");
     });
 

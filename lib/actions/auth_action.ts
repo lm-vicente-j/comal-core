@@ -6,7 +6,10 @@ import { signIn, signOut } from "../auth";
 import { isAccountLockedOut } from "../auth-credentials";
 import { actionFail, type ActionFailure } from "../action-result";
 
+import { requestIsReady } from "../deployment-request";
+
 export async function login(_prevState: unknown, formData: FormData): Promise<ActionFailure | undefined> {
+  if (!(await requestIsReady())) return actionFail("DEPLOYMENT_UNAVAILABLE");
   if (!formData || typeof formData.get !== "function") return actionFail("Invalid form data");
 
   const email = formData.get("email");

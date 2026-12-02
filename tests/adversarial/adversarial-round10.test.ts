@@ -17,6 +17,7 @@ vi.mock("next-auth", () => ({
 
 const { authCookies } = vi.hoisted(() => ({ authCookies: new Map<string, string>() }));
 vi.mock("next/headers", () => ({
+    headers: async () => new Headers({ host: "localhost:3000", "x-forwarded-proto": "http" }),
     cookies: async () => ({ get: (key: string) => authCookies.has(key) ? { value: authCookies.get(key)! } : undefined }),
 }));
 import bcrypt from "bcryptjs";

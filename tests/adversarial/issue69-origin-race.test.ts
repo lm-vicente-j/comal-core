@@ -68,7 +68,7 @@ describe("issue 69 originating jornada race", () => {
             if (typeof callback !== "function") return originalTransaction(callback, options);
             return originalTransaction((async (tx: unknown) => {
                 const wrappedTx = new Proxy(tx as object, {
-                    get(target, key, receiver) {
+                    get(target, key) {
                         if (key !== "sales") {
                             const value = Reflect.get(target, key, target);
                             return typeof value === "function" ? value.bind(target) : value;

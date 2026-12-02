@@ -8,7 +8,7 @@ vi.mock("next/headers", () => ({
         set: (name: string, value: string) => { browser.cookies.set(name, value); },
         delete: (name: string) => { browser.cookies.delete(name); },
     }),
-    headers: async () => new Headers({ "x-forwarded-for": "127.0.0.1" }),
+    headers: async () => new Headers({ host: "localhost:3000", "x-forwarded-for": "127.0.0.1", "x-forwarded-proto": "http" }),
 }));
 import prisma from "@/lib/prisma";
 import { getSetupStatus, createInitialOwner } from "@/lib/actions/setup";

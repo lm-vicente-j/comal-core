@@ -5,13 +5,22 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.7.3` does not establish
+The repository has no release tags. Package version `0.8.0` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Required `AUTH_URL`, strict original host/proxy validation, same-origin
+  redirects, and catch-all Auth.js session, CSRF, and callback handlers (#64).
+- Deployment checks at `/login` show diagnostics, first-owner setup, or login.
+  Operations validate the runtime database, all release migrations and checksums,
+  secrets, and the installation marker.
+- Cookie security based on the canonical protocol, HTTPS-only HSTS, DNS/TLS
+  guidance, and isolated browser tests for installation, callbacks, domain
+  changes, and TLS.
 
 - fast-check 4.11.0 properties for monetary precision, recipe costs, physical
   closing snapshots, customer balances and collections across jornadas (#60).
@@ -106,6 +115,17 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.8.0` for canonical-origin validation and
+  deployment readiness (#64).
+- Route local development and production startup through the HTTP header guard.
+  Include the canonical development hostname in Next.js HMR settings.
+- Keep migration SQL in LF form and verify the release manifest during build
+  and runtime. Installation checks use the application's `public` schema.
+- Bound runtime database connections to three seconds and queries to ten seconds.
+  Verify installation and configured seeded database identities before fixture cleanup.
+- Group `.env.example` settings by development and production use, with concise
+  comments and a documented installation-test database variable.
 
 - Restrict CI checks to `lm-vicente-j/comal-core` for pushes to `main`, PRs
   targeting `main`, and manual runs from `main`; skip checks in mirrors.

@@ -5,7 +5,8 @@ import type { JWT } from "next-auth/jwt";
 const state = vi.hoisted(() => ({ token: "" }));
 vi.mock("@/lib/auth", async () => ({ auth: (await import("../helpers/database")).authMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => state.token ? { value: state.token } : undefined }) }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ host: "localhost:3000", "x-forwarded-proto": "http" }), cookies: async () => ({ get: () => state.token ? { value: state.token } : undefined }) }));
 
 import prisma from "@/lib/prisma";
 import { authConfig, AUTH_SESSION_MAX_AGE } from "@/app/auth.config";

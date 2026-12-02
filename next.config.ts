@@ -1,13 +1,16 @@
 import type { NextConfig } from "next";
+import { canonicalOrigin } from "./lib/canonical-origin.mjs";
+
+function developmentOrigins(): string[] {
+  if (process.env.NODE_ENV !== "development") return [];
+  try { return [canonicalOrigin().hostname]; }
+  catch { return []; }
+}
 
 const securityHeaders = [
   {
     key: "X-DNS-Prefetch-Control",
     value: "on",
-  },
-  {
-    key: "Strict-Transport-Security",
-    value: "max-age=63072000; includeSubDomains; preload",
   },
   {
     key: "X-Frame-Options",
@@ -29,6 +32,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  allowedDevOrigins: developmentOrigins(),
+  outputFileTracingIncludes: { "/*": ["./prisma/migrations/**/*"] },
   // Credential actions must never be logged with their argument values.
   logging: { serverFunctions: false },
   experimental: {

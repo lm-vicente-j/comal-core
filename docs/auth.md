@@ -2,6 +2,12 @@
 
 Comal Core uses Auth.js 5 with credentials backed by PostgreSQL. The owner account is created once during first setup. Staff accounts use personal six-digit PINs, and each browser used by staff must be authorized by the owner.
 
+Set `AUTH_URL` to the canonical HTTP(S) origin in every environment, including
+Preview. Omit paths, credentials, queries, and fragments. HTTPS requires
+`AUTH_TRUST_HOST=true` and a proxy that overwrites forwarded headers with matching
+values. See [Deployment](deploy.md#canonical-domain-dns-and-tls). Auth.js uses
+`/api/auth/[...nextauth]`; redirects stay on the canonical origin.
+
 Set three independent server secrets: `AUTH_SECRET` for sessions,
 `INSTALLATION_SECRET` for bootstrap, and `PIN_LOOKUP_SECRET` for the PIN HMAC
 index. Generate each from at least 32 random bytes. Keep the PIN lookup secret
@@ -9,6 +15,14 @@ stable; changing it requires regenerating personnel PINs. None belongs in a
 `NEXT_PUBLIC_` variable or in source control.
 
 ## First installation and owner login
+
+`/login` checks the runtime database, all release migrations and checksums, the
+installation marker, origin, secrets, and host/TLS settings on each request.
+Incomplete configuration shows sanitized diagnostics. An eligible installation
+shows only setup; an initialized or populated installation shows login.
+Diagnostics remain available without `AUTH_URL` or secrets and before Auth.js
+runs. Incomplete configuration blocks other operations, even with an existing
+session.
 
 An operator sets `INSTALLATION_SECRET` in the server environment before opening the application. `/login` offers owner setup only after migrations have completed, while the persisted installation state is eligible, and while there is no owner. Setup requires the person's name, email, a password of at least 12 characters and at most 72 UTF-8 bytes, confirmation, and the installation secret. Passwords use bcrypt cost 12. Setup creates exactly one active `ADMIN` in a transaction and does not sign that person in. The next step is the normal owner login with email and password.
 
@@ -47,7 +61,11 @@ Staff can switch operators by signing out and entering the next person's credent
 
 Use HTTPS in deployed environments so terminal authorization cookies stay
 secure. In development mode, local HTTP works on localhost and a reachable LAN
-address. Production authorization cookies require HTTPS.
+address. Production also permits HTTP on an explicitly configured loopback
+origin. Session and terminal cookies are HttpOnly and host-only, with no Domain
+attribute. Their Secure flag follows `AUTH_URL`. Moving to a new domain preserves
+accounts and installation state; users must sign in and authorize staff browsers
+at the new origin.
 
 ## Sessions and current authorization
 

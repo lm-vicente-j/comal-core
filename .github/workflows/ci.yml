@@ -31,6 +31,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
+      - run: npx tsc --noEmit
 
   integration:
     if: github.repository == 'lm-vicente-j/comal-core' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
@@ -55,6 +56,11 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comalpos_test
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/comalpos_test
       VERCEL_ENV: ""
+      AUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: "true"
+      PIN_LOOKUP_SECRET: ci-only-pin-lookup-secret-0123456789012345
+      INSTALLATION_SECRET: ci-only-install-secret-0123456789012345
+      AUTH_SECRET: ci-integration-only-auth-secret-0123456789
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comalpos_test
     steps:
       - uses: actions/checkout@v6
@@ -103,6 +109,10 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comal_build
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/comal_build
       VERCEL_ENV: ""
+      AUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: "true"
+      PIN_LOOKUP_SECRET: ci-only-pin-lookup-secret-0123456789012345
+      INSTALLATION_SECRET: ci-only-install-secret-0123456789012345
       AUTH_SECRET: ci-build-only-secret-01234567890123456789
     steps:
       - uses: actions/checkout@v6
@@ -156,7 +166,13 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comalpos_test_e2e
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/comalpos_test_e2e
       E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comalpos_test_e2e
+      INSTALLATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comal_installation_test_e2e
+      AUTH_SECRET: ci-e2e-auth-secret-01234567890123456789
       VERCEL_ENV: ""
+      AUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: "true"
+      PIN_LOOKUP_SECRET: ci-only-pin-lookup-secret-0123456789012345
+      INSTALLATION_SECRET: ci-only-install-secret-0123456789012345
     steps:
       - uses: actions/checkout@v6
         with:
@@ -171,6 +187,17 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Apply committed migrations
         run: npx prisma migrate deploy
+      - name: Create isolated installation database
+        run: createdb -h localhost -U postgres comal_installation_test_e2e
+        env:
+          PGPASSWORD: postgres
+      - name: Build production installation fixture and apply its migrations
+        run: npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comal_installation_test_e2e
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/comal_installation_test_e2e
+      - name: Run unseeded installation and TLS browser suite
+        run: npm run test:installation
       - name: Run full browser suite
         run: npm run test:e2e
       - name: Upload browser reports and failure traces
