@@ -171,7 +171,7 @@ export default function LoginExperience({ setupAvailable }: { setupAvailable: bo
 
         {setupMessage && !setupStillAvailable && <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-100 p-3 text-sm text-green-700">{setupMessage}</p>}
 
-        <Tabs value={mode} onValueChange={setMode}>
+        {!setupStillAvailable && <Tabs value={mode} onValueChange={setMode}>
           <TabsList className="grid h-auto w-full grid-cols-3 bg-muted p-1">
             <TabsTrigger className="min-h-11 px-1 text-xs sm:text-sm" value="owner">Propietario</TabsTrigger>
             <TabsTrigger aria-label="Dispositivo fijo" className="min-h-11 px-1 text-xs sm:text-sm" value="fixed">Fijo</TabsTrigger>
@@ -200,9 +200,9 @@ export default function LoginExperience({ setupAvailable }: { setupAvailable: bo
               </form>
             </TabsContent>
           ))}
-        </Tabs>
+        </Tabs>}
 
-        <Dialog open={authorizationOpen} onOpenChange={setAuthorizationOpen}>
+        {!setupStillAvailable && <Dialog open={authorizationOpen} onOpenChange={setAuthorizationOpen}>
           <DialogTrigger asChild>
             <button type="button" className="mt-3 min-h-10 w-full text-sm text-muted-foreground underline decoration-dashed underline-offset-4 hover:text-foreground">Autorizar dispositivo</button>
           </DialogTrigger>
@@ -223,7 +223,7 @@ export default function LoginExperience({ setupAvailable }: { setupAvailable: bo
               </button>}
             </DialogFooter>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
         <footer className="mt-4 text-center text-xs text-muted-foreground">
           <a href="https://github.com/lm-vicente-j/comal-core" className="inline-flex min-h-10 items-center gap-1.5 px-2 py-2 font-medium hover:text-foreground focus-visible:text-foreground">
             <span>Ver repositorio en <span className="underline decoration-dashed underline-offset-4">GitHub</span></span>

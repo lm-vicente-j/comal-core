@@ -1,6 +1,7 @@
 /** Short UI messages; server action codes remain stable across languages. */
 const messages: Record<string, string> = {
   INVALID_INPUT: "Revisa los datos.",
+  DEPLOYMENT_UNAVAILABLE: "El despliegue tiene configuración pendiente. Consulta el diagnóstico en /login.",
   INVALID_INSTALLATION_SECRET: "La clave de instalación es incorrecta.",
   PASSWORDS_DO_NOT_MATCH: "Las contraseñas no coinciden.",
   PASSWORD_TOO_LONG: "La contraseña es demasiado larga.",

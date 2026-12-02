@@ -669,7 +669,7 @@ trigger-safe cash-count cleanup.
 | Complete browser sweep | 219 cases executed; the suite remains blocking on the mobile defects below |
 | Final round-3 mobile rerun | Three passed, including setup and the complete pagination flow; two ordinary layout failures |
 | TypeScript | Passed with regenerated Next.js route types |
-| Lint | No errors; one existing unused `receiver` warning in `tests/adversarial/issue69-origin-race.test.ts` |
+| Lint | No errors |
 
 The generated corpus treats confirmed empty counts as valid and guarantees that
 invalid source/name lengths remain too long after trimming. Initial and focused
@@ -701,3 +701,116 @@ include these exact reproductions. No dedicated matching issue was found in the
 issue search. Coverage and unresolved status are recorded under
 [#60](https://github.com/lm-vicente-j/comal-core/issues/60). The four known
 cash/POS defects documented above also remain unresolved.
+
+## Isolated installation and canonical-origin checks (#64)
+
+`npm run test:installation` tests a production build without demo data. Export
+`INSTALLATION_DATABASE_URL` with a dedicated database name ending in
+`_installation_test_e2e`. Fixture URLs must use `postgres://` or `postgresql://`;
+other formats, such as `socket:`, are rejected before connecting or deleting data.
+
+If `E2E_DATABASE_URL` is configured, its database name must differ from the
+installation database name, even on another host. Different credentials, DNS
+aliases, or query options do not establish isolation. Setup checks
+`current_database()` on both configured connections before truncating public
+tables. It rejects aliases reaching the same database and blocks deletion if
+the seeded connection cannot be verified.
+
+Setup clears application data, preserves migration history, and creates the
+uninitialized installation marker defined by the migrations. Use only a
+disposable database.
+
+```bash
+# Provision the disposable database and set INSTALLATION_DATABASE_URL first.
+DATABASE_URL="$INSTALLATION_DATABASE_URL" DIRECT_URL="$INSTALLATION_DATABASE_URL" npm run build
+npm run test:installation
+```
+
+Before building, set `AUTH_URL`, `AUTH_TRUST_HOST`, and independent secrets.
+The browser config supplies its own origins and fixture secrets at runtime.
+Both browser configs launch `scripts/server.mjs` to validate original headers.
+The installation config starts production instances on ports 3210–3217 and a TLS
+proxy with an OpenSSL-generated, one-day certificate. Chromium ignores certificate
+errors only for this fixture; verify certificate trust externally in deployments.
+
+The suite covers missing secrets, invalid origins, owner setup, Server Action
+login, real CSRF/credentials/session endpoints, redirects, cookie attributes,
+domain changes, and rejection of existing sessions after a migration becomes
+incomplete. It uses no seeded browser fixtures. CI builds and runs it before
+the seeded desktop/mobile suite.
+
+`tests/unit/canonical-origin.test.ts` covers protocols, ports, IPv6, private LAN
+exceptions, trust booleans, forged or multiple headers, and redirect targets.
+`tests/integration/deployment.test.ts` covers configuration and database failures,
+sanitized errors, migration checks, lost markers, populated installations, and
+refusal of direct action/session calls. Bootstrap tests also check concurrent
+creation, empty databases, and persistent markers.
+
+### Adversarial #64 regressions (2026-12-01)
+
+The regressions cover missing migration files, equivalent URLs and aliases
+reaching the seeded database, unexpected actual databases, unsupported fixture
+URIs, and URL parameters that override query deadlines. They also check shadow
+migration/business tables in `search_path`, Git Windows checkouts of SQL files,
+and the configured IPv4 hostname in Next's HMR allowlist.
+
+HTTP tests check host normalization before Server Actions, foreign-host rejection
+before path redirects, duplicate original headers, and rejected upgrade cleanup
+and errors. Ingress tests use loopback sockets; a child process isolates the
+socket-error test.
+
+The latest server run passed **576 tests across 59 files**, including forwarding
+rejection with incomplete HTTPS configuration and the query-timeout regression.
+The production installation suite passed **7 cases**; the focused HTTP regressions
+passed **2 cases**. An earlier development smoke passed **5 cases**, including
+login setup. The real development server accepted HMR from its canonical IPv4
+origin and rejected a foreign Origin.
+
+A local PostgreSQL peer accepted a connection but withheld query results.
+Diagnostics returned `NOT_CONFIGURED` after about ten seconds, even when the
+URL requested longer or disabled timeouts.
+
+### Local #64 validation (2026-11-26)
+
+This server run passed **546 tests across 53 files**. The production installation
+suite passed **7 tests** covering missing/invalid configuration, an unreachable
+database, Preview without a runtime URL, owner creation/login, real callbacks,
+domain changes, forged hosts, TLS session/terminal cookies, and migration failure
+with an existing session. All 30 migration SQL files appeared in the proxy,
+login-page, and catch-all handler bundles. No migration was added.
+
+Baseline checks used unchanged commit `ba0016d` in a separate checkout on port
+3102, with its own disposable database and the same locked dependencies. They
+reproduced five ordinary failures. Their assertions remain unchanged:
+
+| Regression | Baseline observation |
+| --- | --- |
+| `10-expenses.spec.ts`: creates an expense and shows it in history | Save succeeds and the count increases, but the new description is absent from the first page. Seed dates and the Mexico City action date straddle the UTC date boundary. |
+| `103-pos.adversarial.spec.ts`: another terminal closes the shift before POS edit, 320×480 and 1280×800 | Chromium `Network.getResponseBody` cannot retrieve the response after navigation. |
+| `97-adversarial-mobile-r3.adversarial.spec.ts`: chip-row bounds | Existing short-viewport layout failure described above. |
+| `97-adversarial-mobile-r3.adversarial.spec.ts`: long Jornada name | Existing 320px overflow described above. |
+
+Baseline traces and error contexts are in `ci_results/issue64-baseline/`. These
+failures remain separate from installation verification, with no new skips,
+expected-failure annotations, or fixes. Existing CLABE and cash/POS expected
+failures remain documented above.
+
+A separate baseline run of `105-permissions.adversarial.spec.ts` produced
+16 passes, including setup, and five Chromium `Network.getResponseBody` failures
+after navigation. The affected cases vary between runs. These errors alone do
+not establish an authorization bypass. Traces are in
+`ci_results/issue64-permissions-baseline/`.
+
+The broad local sweep and baseline used Node 26.12.1, PostgreSQL 18.6, and system
+Chromium 156.0.8078.73. CI installs the Playwright-matched browser separately.
+The seeded desktop/mobile sweep executed all **219 cases**: **204 successful
+runner outcomes**, including existing expected failures, and **15 ordinary
+failures**. Those failures comprised two expense-history assertions, two
+shift-close response-body reads, nine permission-suite response-body reads, and
+the two baseline-confirmed mobile layout regressions. No assertion was skipped
+or newly marked expected. Lint and standalone TypeScript passed at that revision.
+
+A production build against a separate disposable build database also passed.
+The seven installation scenarios passed with Playwright-matched Chromium
+159.0.8154.6 (revision 1255), including the TLS proxy and terminal-cookie issuance.
+Lint reported no errors or warnings.

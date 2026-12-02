@@ -41,6 +41,11 @@ Generate three independent secrets for authentication, installation, and PIN loo
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 ```
 
+Set `AUTH_URL=http://localhost:3000` and `AUTH_TRUST_HOST=true` locally, then open
+that exact origin. Development permits HTTP on private LAN IPs. Production
+requires HTTPS except on configured loopback origins. Configure DNS, TLS, and
+the proxy before creating the owner in a deployment.
+
 Set the values as `AUTH_SECRET`, `INSTALLATION_SECRET`, and `PIN_LOOKUP_SECRET` in `.env`. Keep all three on the
 server. The installation secret authorizes the one-time owner setup form; it is
 not exposed to the browser. The owner setup requires a name, email, password of
@@ -54,19 +59,24 @@ never becomes eligible for setup again.
 | `DATABASE_URL` | Required | Runtime and demo seed database |
 | `DIRECT_URL` | Optional locally. Configure for deployment | Prisma CLI connection. Defaults to `DATABASE_URL` |
 | `PREVIEW_DATABASE_URL` / `PREVIEW_DIRECT_URL` | When `VERCEL_ENV=preview` | Isolated Preview runtime and migration connections |
-| `AUTH_SECRET` | Required | Auth.js JWT session encryption |
-| `PIN_LOOKUP_SECRET` | Required for personnel PINs | Independent HMAC key of at least 32 characters; keep stable or regenerate all personnel PINs |
+| `AUTH_URL` | Required in every environment | Canonical origin, such as `http://localhost:3000`; must match the browser hostname and public port |
+| `AUTH_SECRET` | Required | Auth.js JWT session encryption; at least 32 characters |
+| `PIN_LOOKUP_SECRET` | Required for readiness | Independent HMAC key, at least 32 characters; changing it requires regenerating all personnel PINs |
 | `INSTALLATION_SECRET` | Required for first-owner setup | Server-only authorization for one-time owner creation; keep it out of browser variables and source control |
-| `AUTH_TRUST_HOST` | Depends on hosting/proxy setup | Auth.js host trust. Enabled for the Playwright server |
+| `AUTH_TRUST_HOST` | Exact `true` or `false`; HTTPS requires `true` | Requires matching proxy headers; see the deployment guide |
 | `DEV` | Integration tests | Enables testing-only helper functions (such as `resetAllLockouts`). Keep unset or `"false"` in production |
 | `TEST_DATABASE_URL` | Integration tests | Isolated database. Name must end in `_test` |
 | `E2E_DATABASE_URL` | Browser tests | Separate database. Name must end in `_test_e2e` |
+| `INSTALLATION_DATABASE_URL` | Installation/TLS tests | Disposable database ending in `_installation_test_e2e`; export before `npm run test:installation` |
 | `LOCAL_POSTGRES` | Optional test helper setting | Directory containing `psql`. Otherwise the helper uses `PATH` |
 | `CHROMIUM_EXECUTABLE_PATH` | Optional for browser tests outside Windows | Override for a local Chromium executable; otherwise uses Playwright-managed Chromium |
 
 For local development, `DATABASE_URL` and `DIRECT_URL` can point to the same
 database. [Database connections](database.md#runtime-and-migration-connections)
 explains the separate runtime and migration URLs used in deployment.
+
+`.env.example` groups test settings under Development and application settings
+under Production. Application settings also apply to local development.
 
 Use `.env` for shared app/CLI settings. `prisma.config.ts` loads that file through
 `dotenv/config`. It does not load `.env.local`. Next.js can load `.env.local`,

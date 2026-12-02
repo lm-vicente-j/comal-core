@@ -8,6 +8,7 @@ vi.mock("@/lib/auth", async () => {
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ host: "localhost:3000", "x-forwarded-proto": "http" }),
   cookies: async () => ({
     get: (name: string) => name === "comal_terminal" && cookieState.terminalToken ? { value: cookieState.terminalToken } : undefined,
   }),

@@ -1,11 +1,11 @@
 import type { NextAuthConfig } from "next-auth";
-import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
 import { isUserRole, type AuthMode } from "@/lib/auth-types";
-import { canAccessRoute } from "@/lib/permissions";
 import prisma from "@/lib/prisma";
 import { sha256 } from "@/lib/auth-crypto";
+import { absoluteUrl } from "@/lib/canonical-origin";
+import { getDeploymentStatus } from "@/lib/deployment";
 
 export const AUTH_SESSION_MAX_AGE = 8 * 60 * 60;
 const TERMINAL_COOKIE = "comal_terminal";
@@ -19,17 +19,11 @@ export const authConfig = {
   session: { strategy: "jwt", maxAge: AUTH_SESSION_MAX_AGE },
   jwt: { maxAge: AUTH_SESSION_MAX_AGE },
   callbacks: {
-    authorized({ auth, request }) {
-      const { pathname } = request.nextUrl;
-      if (pathname === "/login") {
-        return auth?.user ? NextResponse.redirect(new URL("/pos", request.nextUrl)) : true;
-      }
-      if (!auth?.user || !isUserRole(auth.user.role)) return false;
-      return canAccessRoute(auth.user.role, pathname)
-        ? true
-        : NextResponse.redirect(new URL("/pos", request.nextUrl));
+    async redirect({ url }) {
+      try { return absoluteUrl(url); } catch { return absoluteUrl("/login"); }
     },
     async jwt({ token, user }) {
+      if ((await getDeploymentStatus()).state !== "READY_FOR_LOGIN") return null;
       if (user) {
         token.sub = user.id;
         token.authMode = user.authMode;
