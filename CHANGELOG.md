@@ -5,7 +5,7 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.8.3` does not establish
+The repository has no release tags. Package version `0.8.4` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
@@ -87,6 +87,9 @@ is defined.
 
 ### Fixed
 
+- Vertically align the README logo with the project title using a 40px image
+  and GitHub-compatible inline alignment.
+
 - Resolve `cross-spawn` to `7.1.2` for ESLint and Prisma's process-launching
   dependency. Dependency audit reports zero vulnerabilities.
 
@@ -122,6 +125,8 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.8.4` for the README header alignment.
 
 - Set the package version to `0.8.3` for the README presentation update.
 - Center the README title, logo and introduction, use rectangular gray-and-color

@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="./app/icon.svg" width="48" height="48" alt="" align="middle">
+  <img src="./app/icon.svg" width="40" height="40" alt="" align="absmiddle">
   Comal Core
 </h1>
 
