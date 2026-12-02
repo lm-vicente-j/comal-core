@@ -1,26 +1,35 @@
-<img src="./app/icon.svg" width="64" height="64" alt="">
+<h1 align="center">
+  <img src="./app/icon.svg" width="48" height="48" alt="" align="middle">
+  Comal Core
+</h1>
 
-# Comal Core
+<p align="center">
+  <strong>Comal Core is a point-of-sale application for food businesses with one location.</strong><br>
+  It manages sales, cash shifts, inventory, debts and daily administration.
+</p>
 
-Comal Core is a point-of-sale application for food businesses with one location.
-It manages sales, cash shifts, inventory, debts and daily administration.
-
-The interface is in Spanish and works in desktop and mobile browsers.
-Access manages personnel, permissions, and devices.
+<p align="center">
+  The interface is in Spanish and works in desktop and mobile browsers.<br>
+  Access manages personnel, permissions, and devices.
+</p>
 
 ## Features
 
 - **Accounts:** manage tables, registered customers and guests. Guest ticket
   reservations and account IDs keep reused ticket numbers distinct across terminals.
+
 - **Sales:** adjust quantities or cancel items within role and shift boundaries.
   Settle accounts in cash or by transfer using the selected sales and confirmed total.
   Payments record their collection time, receiving shift and collecting operator.
+
 - **Fiado:** assign unpaid sales to a customer. Record when each debt was
   collected, who received it and the jornada that received the money.
+
 - **Inventory and menu:** manage supplies, units and stock. Define recipes and
   prices, ensuring prices exceed recipe base costs. Disable and reactivate supplies
   and products while preserving recipes and sales history. Disabled supplies also
   block sales of products that use them. Review current recipe costs.
+
 - **Cash shifts:** record immutable opening, interim, handover and closing counts,
   starting at 50-cent coins. Hand over cash to an active Service or Supervisor
   operator who confirms through six masked PIN boxes. Handover differences belong
@@ -29,20 +38,24 @@ Access manages personnel, permissions, and devices.
   Review cash and transfers separately, filter count history and export CSV.
   Authorized roles see saved expected cash, differences and tolerance results.
   Closing requires resolving every unpaid account; fiado can carry to a later shift.
+
 - **Expenses and salaries:** record expenses, salary payments, advances and
   bonuses with validated reasons and periods. Choose a payment method for each payment.
+
 - **Access:** create the single owner during first installation, configure
   Supervisor and Service permissions, issue one-time staff PINs, and approve,
   rename, change or revoke authorized browsers.
+
 - **Administration:** search and page through customers, staff and menu products.
   Track savings movements and goals. Configure shared bank details.
+
 - **Reporting:** the owner and roles with operational reporting permission can view statistics and filter them by date.
   Export reports as CSV or print them. These features are in beta.
 
 ## Project status
 
-The application is in development. [package.json](package.json) records its
-current version. No release tags have been published.
+> **The application is in development.** [package.json](package.json) records its
+> current version. No release tags have been published.
 
 The browser must reach a running application server. The server needs PostgreSQL.
 Both services can run locally.
@@ -68,18 +81,21 @@ user menu. See the [current test results](docs/testing.md#issue-60-validation-20
 
 ## Technology
 
-<p>
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nextjs/nextjs-original.svg" width="36" height="36" alt="Next.js" title="Next.js">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/react/react-original.svg" width="36" height="36" alt="React" title="React">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/typescript/typescript-original.svg" width="36" height="36" alt="TypeScript" title="TypeScript">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/tailwindcss/tailwindcss-original.svg" width="36" height="36" alt="Tailwind CSS" title="Tailwind CSS">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/zustand/zustand-original.svg" width="36" height="36" alt="Zustand" title="Zustand">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prisma/prisma-original.svg" width="36" height="36" alt="Prisma" title="Prisma">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/postgresql/postgresql-original.svg" width="36" height="36" alt="PostgreSQL" title="PostgreSQL">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nodejs/nodejs-original.svg" width="36" height="36" alt="Node.js" title="Node.js">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/vitest/vitest-original.svg" width="36" height="36" alt="Vitest" title="Vitest">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/playwright/playwright-original.svg" width="36" height="36" alt="Playwright" title="Playwright">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/eslint/eslint-original.svg" width="36" height="36" alt="ESLint" title="ESLint">
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-16.4.6-111111?style=flat-square&amp;logo=nextdotjs&amp;logoColor=white&amp;labelColor=555555" alt="Next.js 16.4.6" height="22">
+  <img src="https://img.shields.io/badge/React-19.3.1-149ECA?style=flat-square&amp;logo=react&amp;logoColor=white&amp;labelColor=555555" alt="React 19.3.1" height="22">
+  <img src="https://img.shields.io/badge/TypeScript-6.0.3-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white&amp;labelColor=555555" alt="TypeScript 6.0.3" height="22">
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4.3.5-0891B2?style=flat-square&amp;logo=tailwindcss&amp;logoColor=white&amp;labelColor=555555" alt="Tailwind CSS 4.3.5" height="22">
+  <img src="https://img.shields.io/badge/Zustand-5.1.0-8D6E63?style=flat-square&amp;labelColor=555555" alt="Zustand 5.1.0" height="22">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Prisma-7.10.1-5A67D8?style=flat-square&amp;logo=prisma&amp;logoColor=white&amp;labelColor=555555" alt="Prisma 7.10.1" height="22">
+  <img src="https://img.shields.io/badge/PostgreSQL-16%20%28CI%29-4169E1?style=flat-square&amp;logo=postgresql&amp;logoColor=white&amp;labelColor=555555" alt="PostgreSQL 16 in CI" height="22">
+  <img src="https://img.shields.io/badge/Node.js-26.14.0-339933?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white&amp;labelColor=555555" alt="Node.js 26.14.0" height="22">
+  <img src="https://img.shields.io/badge/Vitest-5.1.1-6E9F18?style=flat-square&amp;logo=vitest&amp;logoColor=white&amp;labelColor=555555" alt="Vitest 5.1.1" height="22">
+  <img src="https://img.shields.io/badge/Playwright-1.65.1-2EAD33?style=flat-square&amp;labelColor=555555" alt="Playwright 1.65.1" height="22">
+  <img src="https://img.shields.io/badge/ESLint-9.39.5-4B32C3?style=flat-square&amp;logo=eslint&amp;logoColor=white&amp;labelColor=555555" alt="ESLint 9.39.5" height="22">
 </p>
 
 | Area | Technology |
@@ -183,11 +199,11 @@ creates demo accounts and sample data instead:
 npx prisma db seed
 ```
 
-**The seed deletes existing domain data from the configured database.** It
-refuses to run when `NODE_ENV` or `VERCEL_ENV` is `production`.
-Use a disposable development database and
-read the [seed configuration](docs/getting-started.md#4-create-the-owner-or-optional-demo-accounts)
-before running it.
+> **The seed deletes existing domain data from the configured database.** It
+> refuses to run when `NODE_ENV` or `VERCEL_ENV` is `production`.
+> Use a disposable development database and
+> read the [seed configuration](docs/getting-started.md#4-create-the-owner-or-optional-demo-accounts)
+> before running it.
 
 | Role | Login | Credential |
 | --- | --- | --- |
@@ -219,15 +235,21 @@ the owner first; seeded development databases can use the demo credentials above
 1. As the owner, open **Access** to create staff accounts,
    configure Supervisor and Service permissions, and approve each staff browser.
    Share each generated PIN securely; it is displayed only once.
+
 2. Review the active jornada (cash shift), or open one with a bill/coin count.
    Use **Recuento** for interim counts and save a new recount with a reason
    when a correction is needed. Saved counts cannot be edited or deleted.
+
 3. Check supplies, recipes and menu prices in Inventario and Menú.
+
 4. Open Ventas and choose an account. Add the products to that account.
+
 5. Use **Cerrar cuenta** to settle in cash or by transfer. Use **A deuda** to
    assign selected unpaid sales to a customer for later collection.
+
 6. Register expenses and salary payments with their payment method. Collect
    fiado through Deudores while a jornada is open.
+
 7. Resolve unpaid accounts, count the cash and close the jornada.
 
 See [Modules](docs/modules.md) for screen flows and

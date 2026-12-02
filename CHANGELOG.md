@@ -5,7 +5,7 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.8.2` does not establish
+The repository has no release tags. Package version `0.8.3` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
@@ -24,7 +24,7 @@ is defined.
   guidance, and isolated browser tests for installation, callbacks, domain
   changes, and TLS.
 
-- Display the Comal Core icon above the project title in the README.
+- Display the Comal Core icon alongside the project title in the README.
 
 - fast-check 4.11.0 properties for monetary precision, recipe costs, physical
   closing snapshots, customer balances and collections across jornadas (#60).
@@ -122,6 +122,11 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.8.3` for the README presentation update.
+- Center the README title, logo and introduction, use rectangular gray-and-color
+  version badges, and improve list spacing and visual emphasis while preserving
+  the text, links and commands.
 
 - Set the package version to `0.8.2` for the README technology icons.
 
