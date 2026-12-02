@@ -5,13 +5,15 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.8.1` does not establish
+The repository has no release tags. Package version `0.8.2` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Library and technology icons in the README's Technology section.
 
 - Required `AUTH_URL`, strict original host/proxy validation, same-origin
   redirects, and catch-all Auth.js session, CSRF, and callback handlers (#64).
@@ -120,6 +122,8 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.8.2` for the README technology icons.
 
 - Set the package version to `0.8.1` for the Node.js LTS and dependency update.
 - Pin local development and all five CI jobs to Node.js `26.14.0` LTS through
