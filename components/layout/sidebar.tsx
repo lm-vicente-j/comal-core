@@ -26,6 +26,7 @@ import {
   PackageCheckIcon,
   SettingsIcon,
   ShieldCheckIcon,
+  SlidersHorizontalIcon,
 } from 'lucide-react';
 
 interface SubModule {
@@ -47,7 +48,6 @@ interface NavModule {
 // items with an href are shown when the role can access that route, and parent
 // modules are shown when at least one of their sub-items is visible.
 const MODULES: NavModule[] = [
-  { name: 'Access', href: '/admin/access', icon: ShieldCheckIcon },
   {
     name: 'Ventas',
     href: '/pos',
@@ -90,8 +90,12 @@ const MODULES: NavModule[] = [
   },
   {
     name: 'Ajustes',
-    href: '/admin/settings',
-    icon: SettingsIcon
+    href: null,
+    icon: SettingsIcon,
+    sub: [
+      { name: 'General', href: '/admin/settings', icon: SlidersHorizontalIcon },
+      { name: 'Access', href: '/admin/access', icon: ShieldCheckIcon },
+    ]
   }
 ];
 
@@ -114,7 +118,7 @@ export default function Sidebar({ userRole, permissions }: { userRole: string; p
     // Desktop-only vertical sidebar. On mobile the bottom nav (MobileNav) is used instead.
     <div className='z-50 hidden lg:flex lg:flex-col items-center lg:justify-start lg:w-25 lg:h-screen bg-white lg:shadow-sm font-rounded lg:py-4 lg:static lg:border-r border-gray-100'>
 
-      {!activeParent && allowedModules.map((item, i) => {
+      {!activeParent && allowedModules.map((item) => {
         const isActive = pathname === item.href;
 
         if (item.href) {
@@ -134,7 +138,7 @@ export default function Sidebar({ userRole, permissions }: { userRole: string; p
 
         return (
           <Button
-            key={i}
+            key={item.name}
             onClick={() => setSubMenu(item.name)}
             className="flex flex-col items-center justify-center w-16 lg:w-18 h-14 lg:h-18 rounded-xl cursor-pointer lg:mb-4"
           >
@@ -154,7 +158,7 @@ export default function Sidebar({ userRole, permissions }: { userRole: string; p
               <Link
                 href={subItem.href || "#"}
                 key={subItem.name}
-                className={`text-center flex flex-col items-center justify-center w-16 h-14 lg:w-16 lg:h-16 rounded-xl cursor-pointer lg:mb-4 transition-all shadow-md ${isActive ? 'bg-orange-400' : 'bg-gray-200'}`}
+                className={`text-center flex flex-col items-center justify-center w-16 lg:w-18 h-14 lg:h-18 rounded-xl cursor-pointer lg:mb-4 transition-all shadow-md ${isActive ? 'bg-orange-400' : 'bg-gray-200'}`}
               >
                 <subItem.icon size={20} className='lg:size-6 mb-1' />
                 <p className='text-[8px] lg:text-[10px] leading-tight font-medium text-center wrap-break-word w-full '>{subItem.name}</p>

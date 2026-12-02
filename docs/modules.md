@@ -19,14 +19,15 @@ such as `(dashboard)` are not part of the URL. This page describes screen access
 | Salarios                                  | `/admin/roster`     | `payrolls.ts`, `users.ts`                | `payrolls.manage` (owner-only)                          |
 | Ahorros                                   | `/admin/savings`    | `savings.ts`                             | Deposit capability; withdrawal and goals are owner-only |
 | Jornada                                   | `/admin/jornada`    | `jornada.ts`                             | Open, close, reconcile and view-cash capabilities       |
-| Ajustes                                   | `/admin/settings`   | `settings.ts`                            | Owner-only business configuration                       |
-| Access (Personal, Permisos, Dispositivos) | `/admin/access`     | `users.ts`, `security.ts`, `terminal.ts` | Owner-only                                              |
+| Ajustes / General                                   | `/admin/settings`   | `settings.ts`                            | Owner-only business and device configuration            |
+| Ajustes / Access (Personal, Permisos, Dispositivos) | `/admin/access`     | `users.ts`, `security.ts`, `terminal.ts` | Owner-only                                              |
 | Estadísticas (beta)                       | `/admin/statistics` | `analytics.ts`                           | `reports.operational`                                   |
 | Reportes (beta)                           | `/admin/reports`    | `analytics.ts`                           | `reports.operational`                                   |
 
 [Desktop](../components/layout/sidebar.tsx) and
 [mobile navigation](../components/layout/mobile-nav.tsx) use the shared route
-permissions. Operators with open/close permissions reach Jornada from the
+permissions. In both views, **Ajustes** groups **General** (`/admin/settings`)
+and **Access** (`/admin/access`) for the owner. Operators with open/close permissions reach Jornada from the
 desktop header pill (to the left of the user menu) or the mobile topbar menu.
 Staff with reconcile permission get a direct **Contar caja** pill for an open
 shift and a **Historial de caja** pill when no shift is open, without exposing
@@ -160,7 +161,7 @@ and restricts user directory queries to the owner.
 Customer and user deletion is not implemented. Customer updates preserve an
 omitted alias or phone. See [CRM rules](business-rules.md#7-crm-and-users).
 
-The Access page uses the system color palette and groups controls under
+The **Access** screen under **Ajustes** uses the system color palette and groups controls under
 **Personal**, **Permisos** and **Dispositivos**. Every change requires a system
 confirmation dialog: creating personnel; changing a person's name, role or
 status; renewing a PIN; saving role permissions; authorizing, renaming, changing
@@ -258,10 +259,12 @@ both reproductions and their expected-failure tests.
 
 ## Settings
 
-Ajustes separates business and device settings. CLABE and the owner-configured
-cash count tolerance are shared in PostgreSQL. A blank CLABE shows a notice but
-does not prevent manual transfer confirmation. Authorized terminal names and
-types are managed by the owner; a local browser label is only a display preference.
+**Ajustes** groups **General** (`/admin/settings`) and **Access** (`/admin/access`).
+**General** separates shared business settings from browser preferences. PostgreSQL
+stores the CLABE and the owner-configured cash-count tolerance. A blank CLABE shows
+a notice without blocking manual transfer confirmation, and a local browser label
+serves only as a display preference. **Access** manages personnel, role permissions,
+and server-stored terminal names and types.
 
 ## Statistics and reports (beta)
 

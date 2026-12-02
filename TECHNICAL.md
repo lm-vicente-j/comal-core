@@ -117,8 +117,7 @@ The login authorization dialog reads only the current browser's terminal type
 through `getBrowserTerminalAccess`; credential and session checks remain on the
 server. Keep shared sign-in geometry stable across Owner, Fixed and Mobile.
 
-Keep interface text in Spanish. Desktop navigation appears at the `lg`
-breakpoint and above. Smaller screens use the bottom navigation and Menu sheet.
+Keep interface text in Spanish. Desktop navigation appears at the `lg` breakpoint and above, with matching tile dimensions across root modules and submodules; smaller screens use the bottom navigation and Menu sheet. In both views, **Ajustes** groups **General** (`/admin/settings`) and **Access** (`/admin/access`) for the owner.
 Use the shared `DataPagination` for lists. Below `lg`, its page controls stay
 above the bottom navigation and disappear for empty or single-page results.
 Embedded pickers use `placement="inline"`. Keep Jornada in the mobile user menu

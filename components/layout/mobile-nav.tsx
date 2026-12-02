@@ -17,11 +17,11 @@ import {
   UserRoundIcon,
   HandCoinsIcon,
   PiggyBankIcon,
-  SettingsIcon,
   ChartBarIcon,
   FileTextIcon,
   LucideIcon,
   ShieldCheckIcon,
+  SlidersHorizontalIcon,
 } from "lucide-react";
 
 interface NavItem {
@@ -45,7 +45,6 @@ const PRIMARY_ITEMS: NavItem[] = [
 
 // Everything else lives inside the "Menu" bottom sheet, grouped by section.
 const MENU_GROUPS: MenuGroup[] = [
-  { title: "System", items: [{ name: "Access", href: "/admin/access", icon: ShieldCheckIcon }] },
   {
     title: "Gestión",
     items: [
@@ -64,9 +63,10 @@ const MENU_GROUPS: MenuGroup[] = [
     ],
   },
   {
-    title: "Sistema",
+    title: "Ajustes",
     items: [
-      { name: "Ajustes", href: "/admin/settings", icon: SettingsIcon },
+      { name: "General", href: "/admin/settings", icon: SlidersHorizontalIcon },
+      { name: "Access", href: "/admin/access", icon: ShieldCheckIcon },
     ],
   },
 ];

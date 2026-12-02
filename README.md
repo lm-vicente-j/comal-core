@@ -228,9 +228,9 @@ the owner first; seeded development databases can use the demo credentials above
 
 ## Usage
 
-1. As the owner, open **Access** to create staff accounts,
+1. As the owner, open **Ajustes → Access** to create staff accounts,
    configure Supervisor and Service permissions, and approve each staff browser.
-   Share each generated PIN securely; it is displayed only once.
+   Share each generated PIN securely; it appears only once.
 
 2. Review the active jornada (cash shift), or open one with a bill/coin count.
    Use **Recuento** for interim counts and save a new recount with a reason
