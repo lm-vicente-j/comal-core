@@ -244,6 +244,7 @@ test.describe("Mobile UX adversarial checks", () => {
                 await page.setViewportSize(viewport);
                 await page.goto("/pos");
 
+                await expect(page.getByRole("button", { name: "Sin jornada activa" })).toBeHidden();
                 await expect(page.getByText("No hay jornada activa. Las ventas y gastos están bloqueados.", { exact: true })).toBeHidden();
                 await expect(page.getByRole("link", { name: "Abrir jornada", exact: true })).toBeHidden();
                 await page.getByRole("button", { name: "Menú de usuario" }).click();
@@ -252,6 +253,9 @@ test.describe("Mobile UX adversarial checks", () => {
             }
 
             await page.setViewportSize({ width: 1280, height: 800 });
+            const desktopPill = page.getByRole("button", { name: "Sin jornada activa" });
+            await expect(desktopPill).toBeVisible();
+            await desktopPill.click();
             await expect(page.getByText("No hay jornada activa. Las ventas y gastos están bloqueados.", { exact: true })).toBeVisible();
             await expect(page.getByRole("link", { name: "Abrir jornada", exact: true })).toBeVisible();
         } finally {

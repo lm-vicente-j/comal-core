@@ -26,16 +26,19 @@ such as `(dashboard)` are not part of the URL. This page describes screen access
 
 [Desktop](../components/layout/sidebar.tsx) and
 [mobile navigation](../components/layout/mobile-nav.tsx) use the shared route
-permissions. Operators with open/close permissions can reach Jornada from the
-desktop banner or mobile topbar menu. Staff with reconcile permission also get
-a **Contar caja** link for an open shift and a **Historial de caja** link when
-no shift is open; these entry points do not expose expected cash. Users with
-`jornada.viewCash` may see the expected cash for an active own jornada. Below
-`lg`, all jornada states appear only in the mobile topbar menu. Jornada banners
-below the title appear only on desktop. The mobile user menu shows Jornada status to
-staff and includes **Switch operator / sign out** for every role. The switch
-clears the previous operator's local session data. Mobile users only see links
-their current role can access.
+permissions. Operators with open/close permissions reach Jornada from the
+desktop header pill (to the left of the user menu) or the mobile topbar menu.
+Staff with reconcile permission get a direct **Contar caja** pill for an open
+shift and a **Historial de caja** pill when no shift is open, without exposing
+expected cash. Users with `jornada.viewCash` see the active shift status and
+expected cash inside the desktop header pill and open its popover for cash
+sales, debt collections, expenses and the **Ver detalles** link; inactive or
+other-operator shifts display compact alert pills whose popovers explain the
+state and link to shift actions. Below `lg`, all jornada states appear only in
+the mobile topbar menu. The mobile user menu shows Jornada status to staff and
+includes **Switch operator / sign out** for every role. The switch clears the
+previous operator's local session data. Mobile users only see links their
+current role can access.
 
 Below `lg`, all paginated modules keep their pagination bar fixed above the
 bottom navigation while records scroll. The bar is hidden for empty or

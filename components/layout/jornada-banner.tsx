@@ -1,6 +1,6 @@
 import { formatCurrencyCents } from "@/lib/scaled-values";
 import Link from "next/link";
-import { AlertTriangle, AlertCircle, CalendarDays } from "lucide-react";
+import { AlertTriangle, AlertCircle, ArrowRight, CalendarDays } from "lucide-react";
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -12,6 +12,10 @@ import {
 import { auth } from "@/lib/auth";
 import { canCurrentUser } from "@/lib/server-permissions";
 import type { RolePermissions } from "@/lib/permissions";
+import { JornadaHeaderPopover } from "@/components/layout/jornada-header-popover";
+
+const DESKTOP_PILL_BASE =
+  "inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2";
 
 export default async function JornadaBanner({
   role,
@@ -85,46 +89,69 @@ export default async function JornadaBanner({
     }
     if (open && mayReconcile && !mayOpenOrClose)
       return (
-        <div className="hidden lg:block bg-amber-50 border-b border-amber-200 px-3 py-1.5 sm:px-4 md:px-6 sm:py-2 text-xs sm:text-sm">
-          <Link href="/admin/jornada" className="text-amber-900 underline">
-            Contar caja
-          </Link>
-        </div>
+        <Link
+          href="/admin/jornada"
+          className={`${DESKTOP_PILL_BASE} border-amber-200/90 bg-amber-50/90 text-amber-900 hover:bg-amber-100/80 focus-visible:outline-amber-600`}
+        >
+          <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
+          <span>Contar caja</span>
+        </Link>
       );
     if (!open && mayReconcile && !mayOpenOrClose)
       return (
-        <div className="hidden lg:block bg-slate-50 border-b border-slate-200 px-3 py-1.5 sm:px-4 md:px-6 sm:py-2 text-xs sm:text-sm">
-          <Link href="/admin/jornada" className="text-slate-700 underline">
-            Historial de caja
-          </Link>
-        </div>
+        <Link
+          href="/admin/jornada"
+          className={`${DESKTOP_PILL_BASE} border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 focus-visible:outline-slate-500`}
+        >
+          <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
+          <span>Historial de caja</span>
+        </Link>
       );
     if (open && !mayOpenOrClose) return null;
     if (open && mayOpenOrClose)
       return (
-        <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 sm:px-4 md:px-6 sm:py-2 text-xs sm:text-sm">
-          <Link href="/admin/jornada" className="text-amber-900 underline">
-            Open shift controls
-          </Link>
-        </div>
+        <Link
+          href="/admin/jornada"
+          className={`${DESKTOP_PILL_BASE} border-amber-200/90 bg-amber-50/90 text-amber-900 hover:bg-amber-100/80 focus-visible:outline-amber-600`}
+        >
+          <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
+          <span>Open shift controls</span>
+        </Link>
       );
     if (mayOpenOrClose)
       return (
-        <div className="bg-red-50 border-b border-red-200 px-3 py-1.5 sm:px-4 md:px-6 sm:py-2 text-xs sm:text-sm">
-          <Link href="/admin/jornada" className="text-red-800 underline">
-            Open shift
-          </Link>
-        </div>
+        <Link
+          href="/admin/jornada"
+          className={`${DESKTOP_PILL_BASE} border-red-200/90 bg-red-50/90 text-red-800 hover:bg-red-100/80 focus-visible:outline-red-600`}
+        >
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-red-600" />
+          <span>Open shift</span>
+        </Link>
       );
 
     return (
-      <div className="bg-red-50 border-b border-red-200 px-3 py-1.5 sm:px-4 md:px-6 sm:py-2 flex items-center gap-2 text-xs sm:text-sm text-red-800">
-        <AlertCircle className="h-4 w-4 shrink-0" />
-        <span className="min-w-0 leading-tight sm:leading-normal">
+      <JornadaHeaderPopover
+        tone="red"
+        panelAriaLabel="Estado de jornada"
+        trigger={
+          <>
+            <AlertCircle
+              aria-hidden="true"
+              className="size-4 shrink-0 text-red-600"
+            />
+            <span className="whitespace-nowrap">Sin jornada activa</span>
+          </>
+        }
+      >
+        <div className="flex items-center gap-2 text-sm font-semibold text-red-900">
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-red-600" />
+          <span>Sin jornada activa</span>
+        </div>
+        <p className="mt-2 text-sm leading-relaxed text-gray-600">
           No hay jornada activa. Las ventas y gastos están bloqueados; solicite
           a un administrador abrirla.
-        </span>
-      </div>
+        </p>
+      </JornadaHeaderPopover>
     );
   }
 
@@ -170,45 +197,78 @@ export default async function JornadaBanner({
 
   if (data.state === "NO_JORNADA") {
     return (
-      <div className="bg-red-50 border-b border-red-200 px-3 py-1.5 sm:px-4 md:px-6 sm:py-2 flex items-center justify-between gap-2 text-xs sm:text-sm">
-        <div className="flex items-center gap-1.5 sm:gap-2 text-red-800 min-w-0">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span className="leading-tight sm:leading-normal">
-            No hay jornada activa. Las ventas y gastos están bloqueados.
-          </span>
+      <JornadaHeaderPopover
+        tone="red"
+        panelAriaLabel="Sin jornada activa"
+        trigger={
+          <>
+            <AlertCircle
+              aria-hidden="true"
+              className="size-4 shrink-0 text-red-600"
+            />
+            <span className="whitespace-nowrap">Sin jornada activa</span>
+          </>
+        }
+      >
+        <div className="flex items-center gap-2 text-sm font-semibold text-red-900">
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-red-600" />
+          <span>Sin jornada activa</span>
         </div>
+        <p className="mt-2 text-sm leading-relaxed text-gray-600">
+          No hay jornada activa. Las ventas y gastos están bloqueados.
+        </p>
         <Link
           href="/admin/jornada"
-          className="px-2.5 py-1 sm:px-3 bg-red-600 text-white rounded-md hover:bg-red-700 text-center shrink-0 whitespace-nowrap"
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700"
         >
           Abrir jornada
         </Link>
-      </div>
+      </JornadaHeaderPopover>
     );
   }
 
   if (data.state === "OTHER_OPEN") {
     return (
-      <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 sm:px-4 md:px-6 sm:py-2 flex items-center justify-between gap-2 text-xs sm:text-sm">
-        <div className="flex items-center gap-1.5 sm:gap-2 text-amber-800 min-w-0">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span className="leading-tight sm:leading-normal">
-            Jornada #{data.jornada.id} abierta por{" "}
-            <strong>{data.jornada.openedByUser?.name}</strong> — pendiente de
-            cerrar
+      <JornadaHeaderPopover
+        tone="amber"
+        panelAriaLabel={`Jornada #${data.jornada.id} pendiente`}
+        trigger={
+          <>
+            <AlertTriangle
+              aria-hidden="true"
+              className="size-4 shrink-0 text-amber-600"
+            />
+            <span className="whitespace-nowrap">Jornada #{data.jornada.id}</span>
+            <span aria-hidden="true" className="h-3.5 w-px bg-amber-300/80" />
+            <span className="whitespace-nowrap text-xs font-semibold text-amber-800">
+              Pendiente
+            </span>
+          </>
+        }
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-gray-900">
+            Jornada #{data.jornada.id}
+          </span>
+          <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+            Pendiente
           </span>
         </div>
+        <p className="mt-2 text-sm leading-relaxed text-amber-900 wrap-break-word">
+          Jornada #{data.jornada.id} abierta por{" "}
+          <strong>{data.jornada.openedByUser?.name}</strong> — pendiente de
+          cerrar
+        </p>
         <Link
           href="/admin/jornada"
-          className="px-2.5 py-1 sm:px-3 bg-amber-600 text-white rounded-md hover:bg-amber-700 text-center shrink-0 whitespace-nowrap"
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-amber-700"
         >
           Cerrar y abrir nueva
         </Link>
-      </div>
+      </JornadaHeaderPopover>
     );
   }
 
-  // OWN_OPEN: hidden on < lg so the mobile topbar user menu remains the single Jornada entry point.
   const {
     expectedCash,
     cashSales,
@@ -217,24 +277,69 @@ export default async function JornadaBanner({
     cashSalaries,
   } = data.stats;
   return (
-    <div className="hidden lg:flex bg-emerald-50 border-b border-emerald-200 px-4 md:px-6 py-2 items-center justify-between gap-3 text-sm">
-      <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4 text-emerald-900 min-w-0">
-        <span className="font-medium shrink-0">Jornada #{data.jornada.id}</span>
-        <span className="hidden sm:block">
-          Esperado en caja: <strong>{formatCurrencyCents(expectedCash)}</strong>
+    <JornadaHeaderPopover
+      tone="emerald"
+      panelAriaLabel={`Resumen de Jornada #${data.jornada.id}`}
+      trigger={
+        <>
+          <span
+            aria-hidden="true"
+            className="size-2 shrink-0 rounded-full bg-emerald-500 ring-2 ring-emerald-200"
+          />
+          <span className="whitespace-nowrap">Jornada #{data.jornada.id}</span>
+          <span aria-hidden="true" className="h-3.5 w-px bg-emerald-300/80" />
+          <span className="whitespace-nowrap font-semibold tabular-nums text-emerald-950">
+            {formatCurrencyCents(expectedCash)}
+          </span>
+        </>
+      }
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-gray-900">
+          Jornada #{data.jornada.id}
         </span>
-        <span className="hidden sm:block text-emerald-700/70  text-xs sm:text-sm">
-          Ventas efectivo: {formatCurrencyCents(cashSales)} · Cobros de fiado:{" "}
-          {formatCurrencyCents(debtCollectedCash)} · Egresos:{" "}
-          {formatCurrencyCents(BigInt(cashBills) + BigInt(cashSalaries))}
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+          Activa
         </span>
       </div>
-      <Link
-        href="/admin/jornada"
-        className="px-3 py-1 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 text-center shrink-0 whitespace-nowrap"
-      >
-        Ver detalles
-      </Link>
-    </div>
+
+      <div className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50/70 px-3 py-2.5">
+        <p className="text-xs text-emerald-800/80">Esperado en caja</p>
+        <p className="mt-0.5 text-xl font-bold tabular-nums text-emerald-950">
+          {formatCurrencyCents(expectedCash)}
+        </p>
+      </div>
+
+      <dl className="mt-3 space-y-2 text-sm">
+        <div className="flex items-center justify-between gap-2">
+          <dt className="text-gray-600">Ventas efectivo</dt>
+          <dd className="font-medium tabular-nums text-gray-900">
+            {formatCurrencyCents(cashSales)}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <dt className="text-gray-600">Cobros de fiado</dt>
+          <dd className="font-medium tabular-nums text-gray-900">
+            {formatCurrencyCents(debtCollectedCash)}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <dt className="text-gray-600">Egresos</dt>
+          <dd className="font-medium tabular-nums text-gray-900">
+            {formatCurrencyCents(BigInt(cashBills) + BigInt(cashSalaries))}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mt-3 border-t border-gray-100 pt-3">
+        <Link
+          href="/admin/jornada"
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+        >
+          <span>Ver detalles</span>
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
+      </div>
+    </JornadaHeaderPopover>
   );
 }

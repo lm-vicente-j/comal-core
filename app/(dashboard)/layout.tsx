@@ -25,10 +25,11 @@ export default async function DashboardLayout({
     <PermissionProvider permissions={authorization.permissions}>
     <div className="flex h-dvh flex-col overflow-hidden bg-gray-50 text-gray-900 lg:h-screen">
       <AutoRefresh />
-      <Topbar userName={staffName} mobileJornada={<JornadaBanner role={user?.role} permissions={authorization?.permissions} mobile />} />
-      <div className="hidden lg:block">
-        <JornadaBanner role={user?.role} permissions={authorization?.permissions} />
-      </div>
+      <Topbar
+        userName={staffName}
+        mobileJornada={<JornadaBanner role={user?.role} permissions={authorization?.permissions} mobile />}
+        desktopJornada={<JornadaBanner role={user?.role} permissions={authorization?.permissions} />}
+      />
       <main className="flex min-h-0 flex-1 w-full overflow-hidden">
         <Sidebar userRole={role} permissions={authorization?.permissions} />
 

@@ -20,7 +20,15 @@ import { clearPaginationSession } from "@/components/pagination/use-pagination-s
 import { useStore } from '@/lib/store';
 
 
-export default function Topbar({ userName, mobileJornada }: { userName: string; mobileJornada: ReactNode }) {
+export default function Topbar({
+  userName,
+  mobileJornada,
+  desktopJornada,
+}: {
+  userName: string;
+  mobileJornada: ReactNode;
+  desktopJornada?: ReactNode;
+}) {
   const resetOperatorState = useStore((state) => state.reset);
   const switchOperator = async () => {
     resetOperatorState();
@@ -40,8 +48,8 @@ export default function Topbar({ userName, mobileJornada }: { userName: string; 
   );
 
   return (
-    <div className='z-20 flex flex-row justify-between h-16 lg:h-20 w-full bg-white font-rounded shadow-sm'>
-      <div className='flex flex-row text-2xl lg:text-4xl font-extrabold text-gray-900 '>
+    <div className='relative z-30 flex flex-row items-center justify-between h-16 lg:h-20 w-full bg-white font-rounded shadow-sm border-b border-gray-100'>
+      <div className='flex shrink-0 flex-row text-2xl lg:text-4xl font-extrabold text-gray-900 '>
         <Image className='m-4 lg:m-5 w-8 h-8 lg:w-10 lg:h-10' width="50" height="50" src="/icon.svg" alt="" />
         <h1 className='flex items-center justify-center '>Comal&nbsp;<span className='text-orange-500'>Core</span></h1>
       </div>
@@ -61,17 +69,19 @@ export default function Topbar({ userName, mobileJornada }: { userName: string; 
           </DropdownMenuPortal>
         </DropdownMenu>
       </div>
-      <div className='hidden items-center justify-around w-fit cursor-pointer lg:flex lg:m-5'>
-        <DropdownMenu >
-          <DropdownMenuTrigger className='flex gap-2 w-fit h-10 items-center justify-around bg-white cursor-pointer outline-0 '>
+      <div className='hidden items-center gap-4 mr-5 min-w-0 lg:flex'>
+        {desktopJornada}
+        <DropdownMenu>
+          <DropdownMenuTrigger className='flex gap-2 w-fit h-10 items-center rounded-full px-2 py-1 bg-white hover:bg-gray-50 transition-colors cursor-pointer outline-0 focus-visible:outline-2 focus-visible:outline-offset-2'>
             <div className='flex shrink-0 items-center justify-center rounded-full w-9 h-9 outline-0 bg-amber-300'>
-              <UserIcon className='w-5 h-5' />
+              <UserIcon aria-hidden='true' className='w-5 h-5' />
             </div>
             <div className='flex items-center justify-center'>
-              <span className='hidden lg:inline'>{userName}</span> <ChevronDown className='m-1' />
+              <span className='hidden lg:inline whitespace-nowrap'>{userName}</span>
+              <ChevronDown aria-hidden='true' className='m-1 size-4' />
             </div>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align='end' className='z-20 flex flex-col min-w-40 w-[--radix-dropdown-menu-trigger-width] mt-2 bg-white shadow-lg rounded-md border border-gray-100 p-1'>
+          <DropdownMenuContent align='end' className='z-40 flex flex-col min-w-40 w-[--radix-dropdown-menu-trigger-width] mt-2 bg-white shadow-lg rounded-md border border-gray-100 p-1'>
             {logoutItem}
 
           </DropdownMenuContent>

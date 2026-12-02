@@ -262,7 +262,10 @@ a connection error. It also verifies that revoked cash-view permission hides
 restricted fields in an open receipt after an RSC refresh, and that submitting
 a capture for a now-closed shift explains the closure without saving a count.
 It also signs in a real STAFF fixture and checks count-only Jornada navigation
-from the desktop banner and the mobile user menu without cash-summary access.
+from the desktop header pill and the mobile user menu without cash-summary access.
+[`jornada-header-pill.test.ts`](../tests/unit/jornada-header-pill.test.ts)
+covers desktop Jornada header pill states, popover breakdowns, permission
+masking and mobile menu output.
 
 ### Cash lifecycle and POS review (2026-11-26)
 

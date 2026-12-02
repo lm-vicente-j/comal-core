@@ -5,7 +5,7 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.9.0` does not establish
+The repository has no release tags. Package version `0.9.1` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
@@ -136,6 +136,11 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.9.1` for the desktop header Jornada pill.
+- Display desktop Jornada status as a compact pill to the left of the user menu
+  in the topbar, with an interactive popover for shift breakdown and actions
+  plus unit coverage in `tests/unit/jornada-header-pill.test.ts`.
 
 - Set the package version to `0.9.0` for integrated business savings (#46).
 
