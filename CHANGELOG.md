@@ -5,7 +5,7 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.8.0` does not establish
+The repository has no release tags. Package version `0.8.1` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
@@ -85,6 +85,9 @@ is defined.
 
 ### Fixed
 
+- Resolve `cross-spawn` to `7.1.2` for ESLint and Prisma's process-launching
+  dependency. Dependency audit reports zero vulnerabilities.
+
 - Keep mobile pagination regression fixtures scoped to their own products,
   select the current navigation label and wait for modal exit cleanup.
 - Use Supervisor fixtures for another operator's jornada, preserving the
@@ -117,6 +120,12 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.8.1` for the Node.js LTS and dependency update.
+- Pin local development and all five CI jobs to Node.js `26.14.0` LTS through
+  `.nvmrc`. Declare the `26.x` runtime in the package engines for managed hosting.
+- Document runtime setup and validation with 102 passing unit regression tests
+  and 252 passing integration tests on Node.js `26.14.0` and PostgreSQL `18.7`.
 
 - Set the package version to `0.8.0` for canonical-origin validation and
   deployment readiness (#64).

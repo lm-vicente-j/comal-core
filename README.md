@@ -84,7 +84,7 @@ Desktop and mobile views share the same backend.
 
 ## Requirements
 
-- Node.js `^20.19 || ^22.12 || >=24.0`, as required by the locked Prisma packages.
+- Node.js `26.14.0` LTS, pinned in [`.nvmrc`](.nvmrc) for local development and CI.
 - npm and a running PostgreSQL instance with ICU collation support.
 - A dedicated development database and separate databases for tests.
 - Bash and `psql` if you use the optional test database helper.

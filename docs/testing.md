@@ -534,7 +534,9 @@ A newer run cancels an older run for the same PR or reference.
 | `CI / Audit`       | `npm audit --audit-level=high`                       | 10 minutes |
 | `CI / E2E`         | `npx prisma migrate deploy`, then `npm run test:e2e` | 60 minutes |
 
-Each job uses Ubuntu 24.04, Node 24.x and its bundled npm. It performs its own
+Each job uses Ubuntu 24.04, Node.js `26.14.0` LTS from [`.nvmrc`](../.nvmrc)
+and its bundled npm. Local nvm users select the same version with `nvm use`.
+Each job performs its own
 `npm ci --no-audit --no-fund`, including Prisma client generation. Only npm's
 package download cache is shared, keyed by the lockfile. Generated clients,
 Next.js outputs and databases are not shared between jobs.
@@ -571,6 +573,16 @@ development dependencies and blocks high/critical findings. Low/moderate
 findings remain visible. Installation, registry/network and migration errors
 fail their job; no control uses `continue-on-error` or automatic audit fixes.
 Build also needs network access for Next.js Google fonts.
+
+The lockfile resolves `cross-spawn` to `7.1.2` for ESLint and Prisma's
+`foreground-child` dependency. Install the committed resolution with `npm ci`.
+
+Local validation on December 2, 2026 used Node.js `26.14.0`, npm `12.2.3` and
+PostgreSQL `18.7` with a dedicated integration database. `npm audit --audit-level=high`
+reported zero vulnerabilities. Prisma client generation, ESLint and TypeScript
+checks passed, along with all 102 unit regression tests and 252 integration tests
+across 11 and 23 files respectively. These results cover the dependency and
+runtime update. Browser results are recorded separately in the E2E reports.
 
 Inspect the failed step in the corresponding check's Actions log. Migration
 failures precede tests/build; test safety errors usually indicate a wrong URL

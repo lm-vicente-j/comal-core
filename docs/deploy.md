@@ -8,6 +8,9 @@ disposable PostgreSQL service containers, including an isolated browser-test job
 
 ## Install and build
 
+On a self-hosted server, use Node.js `26.14.0` LTS, pinned in [`.nvmrc`](../.nvmrc).
+With nvm, run `nvm install` and `nvm use` in the repository root before building.
+
 ```bash
 npm ci
 npm run build
@@ -66,8 +69,9 @@ Configure `DATABASE_URL` and `DIRECT_URL` for the Production target in Vercel.
 Configure the `PREVIEW_` variables only for Preview, using credentials that can access
 only the isolated preview database. Both the app and Prisma migrations use the
 `PREVIEW_` variables when `VERCEL_ENV=preview`. Set `PREVIEW_DIRECT_URL` when the
-runtime connection uses a transaction pooler. Use Node.js within the engine
-ranges in `package-lock.json`. The demo seed (`prisma/seed.ts`) is strictly blocked in
+runtime connection uses a transaction pooler. Vercel selects the Node.js major
+declared in `package.json` and manages minor and patch updates. The demo seed
+(`prisma/seed.ts`) is strictly blocked in
 production environments (`NODE_ENV=production` or `VERCEL_ENV=production`).
 
 Set `INSTALLATION_SECRET` to a strong, unique server environment value before the

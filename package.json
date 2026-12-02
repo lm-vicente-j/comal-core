@@ -1,8 +1,11 @@
 {
   "name": "comal-core",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "license": "Apache-2.0",
+  "engines": {
+    "node": "26.x"
+  },
   "scripts": {
     "dev": "node scripts/server.mjs --dev",
     "build": "node scripts/migration-manifest.mjs --check && npx prisma migrate deploy && next build",
