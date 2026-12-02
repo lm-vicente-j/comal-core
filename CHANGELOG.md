@@ -5,13 +5,22 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.7.4` does not establish
+The repository has no release tags. Package version `0.8.0` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Required `AUTH_URL`, strict original host/proxy validation, same-origin
+  redirects, and catch-all Auth.js session, CSRF, and callback handlers (#64).
+- Deployment checks at `/login` show diagnostics, first-owner setup, or login.
+  Operations validate the runtime database, all release migrations and checksums,
+  secrets, and the installation marker.
+- Cookie security based on the canonical protocol, HTTPS-only HSTS, DNS/TLS
+  guidance, and isolated browser tests for installation, callbacks, domain
+  changes, and TLS.
 
 - Display the Comal Core icon above the project title in the README.
 
@@ -52,7 +61,8 @@ is defined.
 
 - Independent GitHub Actions checks for lint, PostgreSQL integration tests,
   migration-backed build, high/critical dependency auditing and full browser E2E
-  on dev/main PRs and pushes (#36), with isolated disposable databases and no
+  in `lm-vicente-j/comal-core` on PRs targeting `main` and pushes to `main`
+  (#36), with isolated disposable databases and no
   deployment credentials. Browser reports and failure traces are retained for
   seven days; recognized failures remain blocking.
 
@@ -108,6 +118,20 @@ is defined.
 
 ### Changed
 
+- Set the package version to `0.8.0` for canonical-origin validation and
+  deployment readiness (#64).
+- Route local development and production startup through the HTTP header guard.
+  Include the canonical development hostname in Next.js HMR settings.
+- Keep migration SQL in LF form and verify the release manifest during build
+  and runtime. Installation checks use the application's `public` schema.
+- Bound runtime database connections to three seconds and queries to ten seconds.
+  Verify installation and configured seeded database identities before fixture cleanup.
+- Group `.env.example` settings by development and production use, with concise
+  comments and a documented installation-test database variable.
+
+- Restrict CI checks to `lm-vicente-j/comal-core` for pushes to `main`, PRs
+  targeting `main`, and manual runs from `main`; skip checks in mirrors.
+- Bump the package and lockfile version to `0.7.3`.
 - Organize tests into unit, integration, property, fuzz, adversarial, E2E and
   benchmark folders with shared fixtures in `tests/helpers/`.
 - Separate Vitest's PostgreSQL-free `unit` project from its sequential `database`

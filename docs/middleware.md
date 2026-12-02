@@ -1,57 +1,126 @@
 # Request interception (proxy)
 
-[`proxy.ts`](../proxy.ts) wraps Auth.js with the shared
-[`app/auth.config.ts`](../app/auth.config.ts). It is the Next.js 16 entry point
-for session and route checks.
+`npm start` and `npm run dev` use [`lib/http-server.mjs`](../lib/http-server.mjs)
+to validate original headers before Next.js normalizes paths or handles protocol
+upgrades. This guard rejects foreign hosts and ambiguous headers before a
+redirect can occur. [`proxy.ts`](../proxy.ts) applies the same origin rules
+inside Next.js 16, before Auth.js can replace the request URL.
 
-```ts
-export default NextAuth(authConfig).auth;
+The proxy includes `/api`. It excludes Next static/image assets, `icon.svg`, and
+`favicon.ico`. Auth.js uses `/api/auth/[...nextauth]` for sessions, CSRF,
+credentials callbacks, and signout.
 
-export const config = {
-  matcher: "/((?!api|_next/static|_next/image|icon.svg).*)",
-};
-```
+In development, Next's HMR allowlist includes the hostname from a valid
+`AUTH_URL`, including configured LAN IPs. HMR upgrades pass through the same
+header guard and then Next's upgrade handler, rather than the page/action flow
+below. Business data updates use Server Actions and polling; they do not use
+WebSockets.
 
-## Which requests it checks
+[`lib/canonical-origin.ts`](../lib/canonical-origin.ts) requires `AUTH_URL` and
+checks `Host`, including its effective port. HTTPS proxies must overwrite
+`Host`, `X-Forwarded-Host`, and `X-Forwarded-Proto` with matching values and block
+direct access to the internal server. Multiple, conflicting, or foreign values
+return 421 without a redirect. See [Deployment](deploy.md).
 
-The matcher excludes paths beginning with `api`, `_next/static`, `_next/image`
-or `icon.svg`. Authentication handlers under `/api/auth` remain reachable.
-Other matching paths run the authorized callback.
+[`lib/deployment.ts`](../lib/deployment.ts) checks the runtime database, all
+release migrations and checksums, secrets, and installation eligibility on each
+request. It does not cache readiness across requests.
 
-The shared Auth.js config has `providers: []` and uses Prisma to reload the
-user's activity, role and credential version in the JWT callback. The proxy runs
-on the Node.js runtime. `lib/auth.ts` registers the Credentials provider. Owner
-password and six-digit staff PIN verification, terminal cookie checks and
-persistent lockout live in the authentication modules. The owner is the sole
-`ADMIN`; staff roles are `SUPERVISOR` and `STAFF`. Unknown roles are rejected.
+## Application startup and request flow
 
-## Authorization flow
+This diagram follows the Node.js entry point used by `npm run dev` and
+`npm start`. The external reverse proxy terminates HTTPS and overwrites forwarding
+headers; `proxy.ts` runs inside Next.js after the original-header guard.
 
 ```mermaid
-flowchart TD
-    R[Matched request] --> L{Path is /login?}
-    L -->|Yes| S{Session present?}
-    S -->|Yes| P[Redirect /pos]
-    S -->|No| A[Allow login]
-    L -->|No| H{Session present?}
-    H -->|No| N[Require login]
-    H -->|Yes| C{Role can access route?}
-    C -->|No| P
-    C -->|Yes| O[Allow request]
+flowchart TB
+    subgraph CLIENT["Client"]
+        BROWSER["Desktop or mobile browser<br/>UI, forms and periodic refresh"]
+    end
+
+    TLS["External reverse proxy<br/>HTTPS termination and canonical forwarding headers"]
+
+    subgraph SERVER["Node.js application server"]
+        START["npm run dev / npm start"] --> ENTRY["scripts/server.mjs<br/>Load environment; choose mode, host and port"]
+        ENTRY --> BOOT["Create Node HTTP server<br/>Prepare Next.js and listen"]
+        BOOT -. "Installs request handler" .-> INGRESS["lib/http-server.mjs<br/>Read original headers and detect duplicates"]
+        INGRESS --> ORIGIN{"Canonical origin policy"}
+        ORIGIN -->|421| MISDIRECTED["421 Misdirected Request<br/>No redirect"]
+        ORIGIN -->|503| DIAGNOSTIC{"GET/HEAD /login<br/>or allowed asset path?"}
+        DIAGNOSTIC -->|No| UNAVAILABLE["503 Service Unavailable"]
+        DIAGNOSTIC -->|Yes| NEXT["Next.js<br/>Path normalization and routing"]
+        ORIGIN -->|200| NORMALIZE["Normalize validated Host<br/>and X-Forwarded-Host"]
+        NORMALIZE --> NEXT
+        NEXT -->|"Normalization redirect"| RESPONSE["HTTP response"]
+        NEXT --> MATCH{"Matches proxy.ts?"}
+        MATCH -->|"Excluded asset"| ASSET["Static, image or icon handler"]
+        MATCH -->|Yes| PROXY["proxy.ts<br/>Origin and deployment readiness<br/>Session and route ACL on protected routes"]
+        PROXY -->|"Rejected: 421, 503 or redirect"| RESPONSE
+        PROXY -->|Continue| TARGET{"Request target"}
+        TARGET -->|"Page navigation"| PAGE["Server Components and layouts<br/>Login diagnostics or server authorization"]
+        TARGET -->|"Server Action POST"| ACTION_HANDLER["Next.js Server Action handler<br/>CSRF check and payload decoding"]
+        ACTION_HANDLER -->|"Rejected by framework"| RESPONSE
+        ACTION_HANDLER --> ACTION["Server Action function<br/>Readiness and authorization where required<br/>Input and business validations"]
+        TARGET -->|"/api/auth/*"| AUTH["Auth.js catch-all handlers<br/>Readiness before Auth.js<br/>CSRF, credentials and sessions"]
+        PROXY -. "Readiness and session data" .-> PRISMA["Prisma and pg adapter"]
+        PAGE -. "Server-side data access" .-> PRISMA
+        ACTION -. "Validated reads and writes" .-> PRISMA
+        AUTH -. "Authentication data" .-> PRISMA
+        PAGE --> RESPONSE
+        ACTION --> RESPONSE
+        AUTH --> RESPONSE
+        ASSET --> RESPONSE
+        MISDIRECTED --> RESPONSE
+        UNAVAILABLE --> RESPONSE
+    end
+
+    DATABASE[("PostgreSQL")]
+    BROWSER -->|HTTPS| TLS
+    TLS -->|"HTTP with canonical headers"| INGRESS
+    BROWSER -->|"Local or development HTTP"| INGRESS
+    PRISMA <--> DATABASE
+    RESPONSE -->|"HTML, RSC data, JSON or redirect"| BROWSER
 ```
+
+Startup runs once per process; navigation, form submissions and polling reuse
+the listening server. Dotted edges show initialization or data dependencies.
+The browser sends requests to this entry point, while
+database access stays on the server. Passing `proxy.ts` does not replace the
+readiness, authorization and input checks required by individual handlers.
+
+The early 503 branch covers invalid origin/trust configuration. Once a request
+reaches Next.js, deployment checks also cover database availability, migrations,
+secrets and the installation marker. `/login` renders pending checks before
+calling Auth.js. Managed platforms that own the server entry point require the
+edge policy described in [Deployment](deploy.md#canonical-domain-dns-and-tls).
 
 | Request | Result |
 | --- | --- |
-| Guest on `/login` | Allow |
-| Authenticated user on `/login` | Redirect to `/pos` |
-| Guest on another matched path | Return false. Auth.js uses `/login` as the login page |
-| Authenticated user denied by canAccessRoute | Redirect to `/pos` |
-| Other authorized request | Allow |
+| GET/HEAD `/login` with incomplete configuration | Sanitized diagnostics before Auth.js runs |
+| Known canonical origin with incompatible Host/protocol headers | 421, no redirect, even when host trust is misconfigured |
+| Other operation with critical configuration incomplete | 503, no-store |
+| Eligible fresh installation at `/login` | Only the first-owner form |
+| Authentication/operations before owner setup | Unavailable; ordinary page GET redirects to canonical `/login` |
+| Initialized guest at `/login` | Owner/fixed/mobile login |
+| Initialized authenticated user at `/login` | Redirect to `/pos` after readiness and session checks |
+| Guest on a protected page | Redirect to canonical `/login` |
+| Authenticated user denied by route ACL | Redirect to canonical `/pos` |
 
-The owner, Supervisor and Service roles can open `/pos`, subject to live
-capability checks for specific operations. It is a permitted redirect target.
-[Authentication](auth.md) documents setup, terminal linking, sessions and the
-role-permission model.
+Intercepted responses use `Cache-Control: no-store`. The proxy adds HSTS only for
+a valid HTTPS canonical origin. Session and terminal cookie security follows
+that protocol.
+
+Auth.js is constructed after validation. Its trust setting relies on the
+original-header check. After validating headers, the server and proxy normalize
+`Host` and `X-Forwarded-Host` to the canonical host for Next's Server Action CSRF
+check. They retain `Origin` unchanged. Redirect targets must be relative or
+match the canonical origin, including its protocol.
+
+The JWT callback reloads the user's active status, role, credential version, and
+terminal authorization. Sessions retain their eight-hour absolute lifetime.
+The auth wrapper, Credentials authorize function, owner-setup actions, terminal
+link actions, and current-authorization loader also enforce readiness. An
+existing session cannot authorize operations during configuration failure.
 
 ## Routes and Server Actions
 

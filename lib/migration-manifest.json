@@ -1,0 +1,122 @@
+[
+  {
+    "name": "20260109211329_init_auth",
+    "checksum": "f5b6a2bb2012f95d1deb999ed0a02ba1d1a2f4776f5ed59a315516e3a949a576"
+  },
+  {
+    "name": "20260214225112_restrusture",
+    "checksum": "813437473c19d676394044d45a2b8b9b65358eea0883581c1fa5a2f01a0d01b6"
+  },
+  {
+    "name": "20260214231533_increase_password_length",
+    "checksum": "a79a726590259abe22cd2731eb8ed8be6c59a0a7327355a0f65363f90bb52b2f"
+  },
+  {
+    "name": "20260301001516_allow_null_customer_in_sales",
+    "checksum": "01f9eb057aeba994a1df8e7ab91ff8155077f67be96fc37b00ac1641a424f063"
+  },
+  {
+    "name": "20260310062745_debtors_sales_unique",
+    "checksum": "1570ac41118a09f1f83308613e8c2c39f1535cbe8a85e02841a830f9bcb0b826"
+  },
+  {
+    "name": "20260310075251_sale_status_enum",
+    "checksum": "776c148c03e717bcbbe31de823c19e48672efe5e4a888be47f7419b31624b276"
+  },
+  {
+    "name": "20260314184729_payment_method_enum",
+    "checksum": "2bf8efa640fc031f83aff38aebe2c3f822c571a20033fb04319ad23929ade8d0"
+  },
+  {
+    "name": "20260315201131_unique_id_products",
+    "checksum": "8d71d3b0ee9c848362d787487fea1e3e64b5c236f0d3384cb93fabb24fa59aab"
+  },
+  {
+    "name": "20260323071406_add_paid_at_in_debtors_table",
+    "checksum": "1e74335059cb3e7cd90a0e0bfeb8ccc22ae3b31cbc29ef34c3e108198955b8b9"
+  },
+  {
+    "name": "20260326065259_add_registered_at_in_users",
+    "checksum": "87219ff89ba68433300eee8898452a88829a5ee29c65be60b096cf0be9126a07"
+  },
+  {
+    "name": "20260402021655_add_path_string",
+    "checksum": "494a66dab02ab51c9e12bbb29ae956b658e580c964c2e352bc2683756d7802a4"
+  },
+  {
+    "name": "20260525025532_add_active_to_supplies",
+    "checksum": "37e96821d50feeed3e9d56f51949f5f757da640d5720c1ed7c07e704d9bd45c0"
+  },
+  {
+    "name": "20260525031318_set_true_default_supplies_active",
+    "checksum": "f8fdd6a814dd4da981f0b9a3c3ee351fd6d2f1f6102600256a446970420b44ce"
+  },
+  {
+    "name": "20260525053312_add_jornada",
+    "checksum": "e7bfb15bc9ffd2c316054060cf73f1aaaa0e307d04200e24c544a11582f812b7"
+  },
+  {
+    "name": "20260527002723_add_savings",
+    "checksum": "a532d8b56b12589c59fa4ba414de646bc7c539488421cd4283114d5e885b61c4"
+  },
+  {
+    "name": "20260720154500_remove_auto_closed_jornada_status",
+    "checksum": "9067e3ba8b377ea7ead82aed18b77df451b030d9c3d5b23a76b6c7668bd013c0"
+  },
+  {
+    "name": "20260723120000_add_settings",
+    "checksum": "0e4a7633d36ba81f11b4a1ff46989d5fdada5a2066249a33b1a5e842ededb3d2"
+  },
+  {
+    "name": "20261028120000_cash_cut_payment_methods_and_debt_tracking",
+    "checksum": "3a49500ea417e7878aa9549fedf44eaff34b416b2d053022e3d88b4db80756c1"
+  },
+  {
+    "name": "20261117120000_unique_user_identifiers",
+    "checksum": "9150bdfb7145dd37eece66a77db3a4174a8a4c1a3c7de71ffb45c1834307bafb"
+  },
+  {
+    "name": "20261119172622_expand_salary_period_length",
+    "checksum": "5acba23ff32207746a47f9eaebe0b945f3e1f0560afeb63aef2a58a0e797a584"
+  },
+  {
+    "name": "20261121120000_track_guest_ticket_accounts",
+    "checksum": "3a0b3f3a41aad8e93e5b205a358ce92e48e0711f9f38c6de5bb29b516cf17a99"
+  },
+  {
+    "name": "20261121121000_add_spanish_customer_collation",
+    "checksum": "cbb306b0b7c78225d606f3ea5062816a305d61439e2fc7c06e316b3e67128cef"
+  },
+  {
+    "name": "20261122120000_use_cents_and_milliunits",
+    "checksum": "ec3bd0a7515947c1c0b6a7fb3af56419133916f0d84437eb3afe7aaeeac3d71c"
+  },
+  {
+    "name": "20261124000000_snapshot_sale_item_consumptions",
+    "checksum": "bc589bc2e585f47e436dc53a0c2dc01f4ca938a396a19828c15b88d1f546fcab"
+  },
+  {
+    "name": "20261125000000_unique_open_jornada",
+    "checksum": "fc5ff17037c50861a0030503223aeda91c52ebc6d1302dbb05af609ff9858d4b"
+  },
+  {
+    "name": "20261125120000_product_active",
+    "checksum": "1f2e774a51da9639144f476bb193372ba7a9c4bfd7f2b7902afd7dffa372789a"
+  },
+  {
+    "name": "20261125130000_auth_access_foundation",
+    "checksum": "9d4d4a625aeb2999081f9b882bb2e25c668a2cf0b1f3a83150bb17d7874c8fb5"
+  },
+  {
+    "name": "20261125140000_cash_counts_collection_attribution",
+    "checksum": "0bd8586af970ba4c6e40d35c0e550d8f0bdc0c5c0c2682fac633b5b56827e616"
+  },
+  {
+    "name": "20261126120000_cash_handover_enum",
+    "checksum": "5135d1ec060f202d6983ed6d12c5f2b57eef6651310f8778ea4c103d1651fc44"
+  },
+  {
+    "name": "20261126120100_cash_handovers",
+    "checksum": "5b4bbfbc66f1bb8859c2b7d799fd470071c34da24b9082fc07d8cdf6f2c5e1d8"
+  }
+]

@@ -1,13 +1,13 @@
 {
   "name": "comal-core",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "private": true,
   "license": "Apache-2.0",
   "scripts": {
-    "dev": "next dev",
-    "build": "npx prisma migrate deploy && next build",
+    "dev": "node scripts/server.mjs --dev",
+    "build": "node scripts/migration-manifest.mjs --check && npx prisma migrate deploy && next build",
     "postinstall": "prisma generate",
-    "start": "next start",
+    "start": "node scripts/server.mjs",
     "lint": "eslint",
     "test": "vitest run",
     "test:benchmarks": "vitest run --config vitest.benchmarks.config.ts",
@@ -18,7 +18,9 @@
     "test:property": "vitest run tests/property",
     "test:fuzz": "vitest run tests/fuzz",
     "test:adversarial": "vitest run tests/adversarial",
-    "test:generated:stress": "node scripts/test-generated.mjs"
+    "test:generated:stress": "node scripts/test-generated.mjs",
+    "test:installation": "playwright test --config playwright.installation.config.ts",
+    "migrations:manifest": "node scripts/migration-manifest.mjs --write"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
