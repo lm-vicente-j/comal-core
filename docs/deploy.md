@@ -328,24 +328,15 @@ case also exercises live debt confirmation updates. Resolve regression failures
 before publishing a stable release. Test counts and recorded local checks do
 not certify a deployment.
 
-## Repository mirroring
-
-[mirror-private.yml](../.github/workflows/mirror-private.yml) copies public
-`main` to a private repository on pushes to `main` or manual runs. Configure
-`PRIVATE_MIRROR_REPO` as `owner/repo` and `PRIVATE_MIRROR_TOKEN` in GitHub Actions
-secrets. The workflow skips mirroring when either value is missing. It does not
-run checks, build the application or deploy it.
-
 ## CI build boundary
 
 The repository checks workflow runs checks only in `lm-vicente-j/comal-core`
 for pull requests targeting `main`, pushes to `main`, and manual runs from
-`main`. Its jobs are skipped in the private mirror. It builds against its own
-disposable PostgreSQL service, with no deployment secrets. It validates fresh migrations and Next.js
-compilation; it does not publish the application or deploy. The `CI / Integration`
-job runs pure, integration, property, fuzz and server-adversarial suites. E2E
-runs separately with its own database. Both test jobs upload reports and failure
+`main`. It builds against its own disposable PostgreSQL service, with no
+deployment secrets. It validates fresh migrations and Next.js compilation; it
+does not publish the application or deploy. The `CI / Integration` job runs
+pure, integration, property, fuzz and server-adversarial suites. E2E runs
+separately with its own database. Both test jobs upload reports and failure
 evidence from `ci_results/`, retained for seven days; ordinary failures block
 their job. Intensive generated profiles and benchmarks are opt-in. See
-[CI checks](testing.md#continuous-integration). Mirroring remains independent of
-check results.
+[CI checks](testing.md#continuous-integration).

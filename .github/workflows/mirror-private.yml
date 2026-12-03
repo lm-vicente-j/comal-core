@@ -1,4 +1,4 @@
-name: Mirror public main to private
+name: Mirror public main to private core
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: private-mirror-main
+  group: private-mirror-core
   cancel-in-progress: false
 
 jobs:
@@ -25,7 +25,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Push latest public main to private main
+      - name: Push latest public main to private core
         env:
           PRIVATE_MIRROR_REPO: ${{ secrets.PRIVATE_MIRROR_REPO }}
           PRIVATE_MIRROR_TOKEN: ${{ secrets.PRIVATE_MIRROR_TOKEN }}
@@ -50,6 +50,6 @@ jobs:
           auth="$(printf 'x-access-token:%s' "$PRIVATE_MIRROR_TOKEN" | base64 -w0)"
           git -c "http.extraheader=AUTHORIZATION: basic $auth" \
             push --quiet "https://github.com/$PRIVATE_MIRROR_REPO.git" \
-            refs/remotes/origin/main:refs/heads/main
+            refs/remotes/origin/main:refs/heads/core
 
-          echo "Private main is synchronized with public main."
+          echo "Private core is synchronized with public main."

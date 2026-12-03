@@ -562,7 +562,7 @@ browser or persisted-state verification. Preserve recognized failing reproductio
 [ci.yml](../.github/workflows/ci.yml) runs checks only in
 `lm-vicente-j/comal-core`, on pull requests targeting `main`, pushes to `main`,
 and manual dispatch from `main`. All paths trigger it. Each job checks the
-repository and event context; checks are skipped in the private mirror.
+repository and event context; checks are skipped in other repositories.
 A newer run cancels an older run for the same PR or reference.
 
 | Check              | Command                                              | Timeout    |
@@ -629,9 +629,8 @@ or database name. Reproduce with the commands above using disposable local
 databases. Never substitute a shared or production connection.
 
 The five check names above can be required by branch protection after the
-workflow has run successfully. This change does not configure branch rules,
-deploy, or gate the existing private mirror workflow. A green build validates
-fresh installations.
+workflow has run successfully. This change does not configure branch rules or
+deploy. A green build validates fresh installations.
 
 ### CI regression tracking
 

@@ -333,8 +333,6 @@ E2E each have a separate disposable PostgreSQL service and no deployment
 credentials. Vitest and E2E upload `ci_results/` independently, including failure evidence.
 E2E starts its own development server. Ordinary test failures block their job. See
 [CI checks](docs/testing.md#continuous-integration).
-A separate workflow mirrors public `main` to a configured private repository;
-it does not depend on CI success and does not deploy.
 
 The browser must reach the app server. The server must reach PostgreSQL.
 The browser cannot queue sales while the server is unavailable.
