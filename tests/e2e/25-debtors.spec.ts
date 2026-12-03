@@ -79,7 +79,6 @@ test.describe("debtors", () => {
             await cash.getByRole("button", { name: "Confirmar y cerrar", exact: true }).click();
             await settled;
             const state = (await pool.query('SELECT s.status, d.status AS "debtStatus", c."currentBalanceCents"::text AS balance FROM sales s JOIN debtors d ON d."saleID" = s.id JOIN customer c ON c.id = s."customerID" WHERE s.id = $1', [debt.saleId])).rows[0];
-            test.fail(true, "payAccount must compare the operator-confirmed total with the current debt amount");
             expect(state).toMatchObject({ status: "DEBT", debtStatus: "DEBT", balance: "5000" });
             await expect(cash.getByRole("alert")).toContainText(/cambi|actualiz/i);
         } finally {

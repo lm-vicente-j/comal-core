@@ -5,7 +5,7 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.11.1` does not establish
+The repository has no release tags. Package version `0.11.2` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
@@ -87,9 +87,8 @@ is defined.
   handovers appear in restricted history, closing summaries and CSV (#42).
 - Mobile and desktop handover browser coverage and review screenshots.
 
-- Browser regressions for debt checkout after an amount change, stale cash-count
-  history after a recount, and recount controls without permission. These three
-  known defects use documented expected-failure assertions pending fixes.
+- Ordinary blocking browser regressions for debt checkout after an amount change,
+  stale cash-count history after a recount, and recount controls without permission.
 - Browser coverage for opening, interim counts, POS cash change and closing as
   ADMIN, SUPERVISOR and delegated STAFF at 320×480 and 1280×800, with persisted
   amount and operator checks.
@@ -127,6 +126,10 @@ is defined.
 - Apache License 2.0.
 
 ### Fixed
+
+- Contain absolutely positioned form controls within the shared dashboard scroll
+  panel so module content cannot create an outer document scrollbar or scroll
+  beyond the menu, including before hydration and with keyboard navigation.
 
 - Block same-turn duplicate debt-collection submissions while allowing explicit
   retries after failed requests. Browser checks assert one mutation per double click.
@@ -199,6 +202,12 @@ is defined.
 
 ### Changed
 
+- Set the package version to `0.11.2` for dashboard scroll containment and
+  blocking cash/POS regressions.
+- Treat all eleven browser cases for outdated debt confirmation, cash-count
+  history, recount permissions and configured CLABE visibility as ordinary
+  blocking tests; their failed assertions fail CI.
+
 - Set the package version to `0.11.1` for browser regression and payment recovery fixes.
 
 - Set the package version to `0.11.0` for server-driven synchronization (#72).
@@ -261,8 +270,8 @@ is defined.
   project; add commands per suite and the opt-in `test:generated:stress` profile.
 - Store test reports, counterexamples, benchmark JSON, screenshots and traces
   under `ci_results/`; both test jobs upload that root with seven-day retention.
-- Keep three cash-review regressions and the parameterized CLABE defect as
-  explicit expected failures. The two mobile layout defects remain blocking.
+- Keep the three cash-review regressions and the parameterized CLABE defect as
+  ordinary blocking tests, alongside the mobile layout regressions.
 - Document test setup, generated budgets, replay, CI diagnostics and current
   validation across the guides; set the package and lockfile version to `0.7.2`.
 

@@ -316,12 +316,8 @@ Every count form must offer 50-cent coins and omit 5/10/20-cent coins.
 `cash-counts.test.ts` also rejects those removed denominations on the server,
 including zero quantities, before any opening, interim or closing write.
 
-Three cash-review defects remain unresolved. Their browser tests use explicit
-Playwright `test.fail` annotations immediately before the failing behavioral
-assertion. An expected failure counts as a successful runner outcome; it does
-not mean the application behavior is correct. A passing assertion produces an
-unexpected pass and fails the run. Remove the annotation with its fix. Fixture
-failures before the annotation remain ordinary test failures.
+Three cash-review defects remain unresolved. Their browser tests are ordinary
+blocking regressions. Failed behavioral assertions fail the browser suite and CI.
 
 | Severity | Regression and reproduction | Coverage |
 | --- | --- | --- |
@@ -333,8 +329,9 @@ The fourth known defect affects transfer confirmation: STAFF and SUPERVISOR
 cannot read a configured business CLABE through `getSettings`. The parameterized
 `104-transfer.adversarial.spec.ts` exercises both roles in POS and Deudores at
 320×480 and 1280×800. Each case verifies real login, saved configuration and an
-enabled transfer dialog before its `test.fail` assertion. The four known defects
-therefore account for eleven expected-failure cases across these browser specs.
+enabled transfer dialog before checking that the configured CLABE is visible.
+The four known defects account for eleven ordinary blocking cases across these
+browser specs. None uses `test.fail`, `skip` or `fixme` annotations.
 The review found related scopes in #35 (count history), #44 (permissions),
 #27 (atomic collection) and #60 (concurrency testing), without a dedicated
 issue for these reproductions. An INTERIM count may reference an OPENING
@@ -597,8 +594,8 @@ Playwright uses zero retries and rejects accidental `test.only` in CI. Results
 stream to the job log; the 60-minute timeout is a ceiling, not a delay before
 failures become visible. Playwright has a 55-minute suite deadline to leave time
 for reporting. Unexpected failures do not stop other cases and fail the job.
-The three cash-review regressions and the parameterized known CLABE
-regression above are expected failures; a green job still leaves those defects unresolved.
+The three cash-review regressions and the eight parameterized CLABE cases above
+are ordinary blocking tests. Each failed assertion fails the browser job.
 Vitest JSON, generated counterexamples and Playwright HTML/JSON reports,
 screenshots and failure traces are uploaded from `ci_results/` unless cancelled,
 retained for seven days. They contain only synthetic fixture credentials/data.
@@ -638,8 +635,8 @@ asserts the displayed text and the menu's horizontal bounds at 320px.
 
 Unannotated regression failures remain blocking. Tracking a failure in an issue
 does not authorize skipping it, filtering it out or suppressing its exit status.
-The documented cash-review and CLABE tests explicitly record expected failures;
-keep their unresolved status visible and remove each annotation with its fix.
+The documented cash-review and CLABE tests are ordinary blocking regressions.
+Keep their assertions active while the four application defects remain unresolved.
 
 The initial hosted integration run on Node 24 / PostgreSQL 16 reproduced five
 legacy-sale guard/revalidation failures in

@@ -31,7 +31,6 @@ test("history includes the new recount after dismissing its receipt", async ({ p
     await dialog.getByRole("button", { name: "Listo", exact: true }).click();
     await refresh;
     // Known defect: router.refresh updates props, but History keeps its old state.
-    test.fail(true, "History must refresh its rows after a successful recount");
     await expect(recount).toHaveCount(before + 1);
   } finally {
     await pool.end();
@@ -69,7 +68,6 @@ test("view-only supervisor cannot start a recount from history", async ({ browse
     await expect(supervisor.getByRole("button", { name: "Recuento", exact: true })).toHaveCount(0);
     await supervisor.getByRole("button", { name: "Historial", exact: true }).click();
     await expect(supervisor.getByRole("button", { name: /^Recuento Jornada/ }).first()).toBeVisible();
-    test.fail(true, "History must respect jornada.reconcile when showing Recontar");
     await expect(supervisor.getByRole("button", { name: "Recontar", exact: true })).toHaveCount(0);
   } finally {
     if (previous) {

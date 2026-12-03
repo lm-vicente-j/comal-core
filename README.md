@@ -87,8 +87,8 @@ See [Business rules](docs/business-rules.md) for current behavior and known limi
 The [cash and POS checks](docs/testing.md#cash-lifecycle-and-pos-review-2026-11-26)
 record four unresolved defects: debt collection with an outdated confirmed amount,
 stale recount history, recount controls without permission, and a configured CLABE
-hidden from staff collectors. Their explicit expected failures do not establish
-correct application behavior.
+hidden from staff collectors. All eleven browser scenarios covering these defects
+are ordinary blocking tests; their failures fail the browser suite and CI.
 
 The mobile Jornada user menu displays up to 12 characters of the shift opener's
 name, followed by `...` for longer names. See the

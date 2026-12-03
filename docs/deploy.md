@@ -320,11 +320,9 @@ not demo or browser-test accounts. The limits documented in
 [Business rules](business-rules.md) also apply in production.
 
 The [cash and POS checks](testing.md#cash-lifecycle-and-pos-review-2026-11-26)
-record four unresolved defects with explicit expected-failure coverage. A
-successful expected failure does not establish correct application behavior.
-The two [mobile layout regressions](testing.md#issue-60-validation-2026-11-26)
-remain ordinary blocking failures. Neither the test counts nor the recorded
-local checks certify a deployment.
+record four unresolved defects covered by eleven ordinary blocking browser cases.
+Resolve their failures before publishing a stable release. Test counts and
+recorded local checks do not certify a deployment.
 
 ## Repository mirroring
 

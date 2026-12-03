@@ -33,7 +33,8 @@ export default async function DashboardLayout({
       <main className="flex min-h-0 flex-1 w-full overflow-hidden">
         <Sidebar userRole={role} permissions={authorization?.permissions} />
 
-        <div data-pagination-focus-scope className="flex-1 min-h-0 w-full mx-auto flex flex-col pb-16 lg:pb-0 overflow-y-auto">
+        {/* Contain absolutely positioned form controls inside the scrolling panel. */}
+        <div data-pagination-focus-scope className="relative flex-1 min-h-0 w-full mx-auto flex flex-col pb-16 lg:pb-0 overflow-y-auto">
           {children}
         </div>
       </main>

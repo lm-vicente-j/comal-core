@@ -47,6 +47,6 @@ root and retains results for seven days. Screenshots are generated artifacts.
 
 The complete [validation record](testing.md#issue-60-validation-2026-11-26)
 records 479 passing Vitest tests, 39 verified intensive checks and two ordinary
-mobile layout failures. The configured-CLABE cases for staff collectors remain
-expected failures. Those unresolved cases are not successful application
-behavior, and the test counts do not certify a deployment.
+mobile layout failures. The configured-CLABE cases for staff collectors are
+ordinary blocking regressions. Their failed assertions fail the browser suite
+and CI; the test counts do not certify a deployment.

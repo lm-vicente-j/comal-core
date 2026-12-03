@@ -275,12 +275,15 @@ Two history defects remain: a saved recount may not appear until filtering or
 reloading, and **Recontar** remains visible to a Supervisor without reconcile
 permission even though the server rejects saving. The
 [review record](testing.md#cash-lifecycle-and-pos-review-2026-11-26) documents
-both reproductions and their expected-failure tests.
+both reproductions and their ordinary blocking tests.
 
 ## Settings
 
 **Ajustes** groups **General** (`/admin/settings`) and **Access** (`/admin/access`).
 **General** separates shared business settings from browser preferences.
+The shared dashboard scroll container bounds absolutely positioned form controls,
+keeping content scrolling inside the panel without moving the menu or creating
+an outer document scrollbar, including before hydration and during keyboard scrolling.
 PostgreSQL stores the CLABE, cash-count tolerance, receipt header/footer, default
 paper width, processed logo and optional LAN ESC/POS printer configuration.
 **Solo nombre del negocio, sin logotipo** hides the logo in previews and both
@@ -329,7 +332,7 @@ cross-jornada debt collection, response loss, independent terminals, revoked
 permissions, catalog deactivation and inventory restoration. Their 320×480 and
 1280×800 viewports are explicit loops in the desktop project.
 
-Four cash/POS defects have documented expected-failure coverage. Mobile layout
+Four cash/POS defects have eleven ordinary blocking browser cases. Mobile layout
 checks require the POS chip row to fit its short-screen wrapper and compact
 operator labels to fit the Jornada user menu. The focused desktop/mobile
 validation passed 29 cases; product and navigation follow-up passed 10. See
