@@ -30,7 +30,7 @@ test("history includes the new recount after dismissing its receipt", async ({ p
     const refresh = page.waitForResponse(response => response.url().includes("_rsc="));
     await dialog.getByRole("button", { name: "Listo", exact: true }).click();
     await refresh;
-    // Known defect: router.refresh updates props, but History keeps its old state.
+    // SSE keeps the active history current while the saved receipt stays open.
     await expect(recount).toHaveCount(before + 1);
   } finally {
     await pool.end();

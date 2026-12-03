@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createRequestId } from "@/lib/client-request-id";
 import {
@@ -42,6 +42,8 @@ import {
 } from "@/components/ui/input-otp";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { saveMovement } from "@/lib/actions/savings";
+import { useTopicRevision } from "@/lib/realtime/client";
+import { trackAction } from "@/lib/action-tracker";
 
 type Props = {
   handover: Awaited<ReturnType<typeof getCashHandoverContext>>;
@@ -90,6 +92,7 @@ type CountRequest = {
   jornadaId?: number;
   viewCash: boolean;
   triggerLabel?: string;
+  recountOfId?: number;
 };
 
 export default function JornadaManager(props: Props) {
@@ -137,7 +140,9 @@ export default function JornadaManager(props: Props) {
         <History
           initial={props.history}
           viewCash={!!props.permissions["jornada.viewCash"]}
+          canReconcile={!!props.permissions["jornada.reconcile"]}
           activeJornadaId={props.activeJornadaId}
+          onStartCount={startCount}
         />
       )}
     </div>
@@ -613,7 +618,7 @@ function CountDialog({
   jornadaId: legacyJornadaId,
   viewCash: legacyViewCash,
   triggerLabel,
-  recountOfId,
+  recountOfId: legacyRecountOfId,
   request,
   currentViewCash,
   countOpener,
@@ -636,6 +641,7 @@ function CountDialog({
   const title = request?.title ?? legacyTitle ?? "Recuento";
   const type = request?.type ?? legacyType ?? "INTERIM";
   const jornadaId = request?.jornadaId ?? legacyJornadaId;
+  const recountOfId = request?.recountOfId ?? legacyRecountOfId;
   const viewCash = request
     ? request.viewCash && currentViewCash === true
     : (legacyViewCash ?? false);
@@ -935,18 +941,25 @@ function Receipt({
 function History({
   initial,
   viewCash,
+  canReconcile,
   activeJornadaId,
+  onStartCount,
 }: {
   initial: Awaited<ReturnType<typeof getCashCountHistory>>;
   viewCash: boolean;
+  canReconcile: boolean;
   activeJornadaId: number | null;
+  onStartCount: (request: Omit<CountRequest, "id">) => void;
 }) {
   const [page, setPage] = useState(1),
     [data, setData] = useState(initial.success ? initial.data : undefined),
     [detail, setDetail] = useState<ClosingSummary | null>(null),
     [pending, setPending] = useState(false),
     [failed, setFailed] = useState(!initial.success);
-  const requestVersion = useRef(0);
+  const tick = useTopicRevision(["jornada.cash", "jornada.status", "permissions"]);
+  const [revision, setRevision] = useState(0);
+  const [query, setQuery] = useState<{ page: number; pageSize: number; jornadaId?: number; operatorId?: number; type?: CashCountView["type"] }>({ page: 1, pageSize: 10 });
+  const queryKey = JSON.stringify(query);
   const [jornadaFilter, setJornadaFilter] = useState(""),
     [operatorFilter, setOperatorFilter] = useState(""),
     [typeFilter, setTypeFilter] = useState("");
@@ -959,26 +972,39 @@ function History({
       : {}),
     ...(typeFilter ? { type: typeFilter as CashCountView["type"] } : {}),
   });
-  async function load(p: number) {
-    const version = ++requestVersion.current;
-    setPending(true);
-    const r = await getCashCountHistory({
-      page: p,
-      pageSize: 10,
-      ...filters(),
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setPending(true);
+      return trackAction(getCashCountHistory(JSON.parse(queryKey)));
+    }).then((r) => {
+      if (cancelled || !r) return;
+      if (r.success) {
+        setPage(r.data.page);
+        setData(r.data);
+        setFailed(false);
+      } else {
+        setData(undefined);
+        setFailed(true);
+      }
+    }).catch(() => {
+      if (!cancelled) {
+        setData(undefined);
+        setFailed(true);
+      }
+    }).finally(() => {
+      if (!cancelled) setPending(false);
     });
-    if (version !== requestVersion.current) return;
-    setPending(false);
-    if (r.success) {
-      setPage(r.data.page);
-      setData(r.data);
-      setFailed(false);
-    } else {
-      setFailed(true);
-    }
+    return () => { cancelled = true; };
+  }, [queryKey, tick, revision, viewCash]);
+  function load(p: number) {
+    setQuery((current) => ({ ...current, page: p }));
+    setRevision((value) => value + 1);
   }
   async function apply() {
-    await load(1);
+    setQuery({ page: 1, pageSize: 10, ...filters() });
+    setRevision((value) => value + 1);
   }
   async function exportCsv() {
     const r = await exportCashCountHistory(filters());
@@ -1081,16 +1107,12 @@ function History({
             </button>
             <span className="text-right shrink-0">
               {formatCurrencyCents(c.countedAmount)}
-              {c.type === "INTERIM" && c.jornadaId === activeJornadaId && (
+              {canReconcile && c.type === "INTERIM" && c.jornadaId === activeJornadaId && (
                 <span className="block">
-                  <CountDialog
-                    title="Recontar"
-                    type="INTERIM"
-                    jornadaId={c.jornadaId}
-                    recountOfId={c.id}
-                    viewCash={viewCash}
-                    triggerLabel="Recontar"
-                  />
+                  <Button size="sm" variant="outline" onClick={() => onStartCount({
+                    title: "Recontar", type: "INTERIM", jornadaId: c.jornadaId,
+                    recountOfId: c.id, viewCash,
+                  })}>Recontar</Button>
                 </span>
               )}
             </span>
