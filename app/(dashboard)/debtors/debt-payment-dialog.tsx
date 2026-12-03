@@ -2,7 +2,7 @@
 import { usePermission } from "@/components/auth/permission-provider";
 import { formatCents } from "@/lib/scaled-values";
 
-import { useId, useState, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useId, useState, useEffect, useRef, type RefObject } from "react";
 import { PaymentMethod } from "@/app/generated/prisma/enums";
 import { payAccount, getCustomerDebtAccounts, type DebtorListItem } from "@/lib/actions/debts";
 import type { Sale } from "@/lib/actions/sales";
@@ -26,6 +26,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
+import { getDebtAccountsSnapshot, useDebtAccountsSnapshot, useRealtimeTopics } from "@/lib/realtime/client";
+import { trackAction } from "@/lib/action-tracker";
 
 export default function DebtPaymentDialog({
   debtor,
@@ -64,9 +66,14 @@ export default function DebtPaymentDialog({
   const [jornadaRejected, setJornadaRejected] = useState(false);
   const [accounts, setAccounts] = useState<{ id: number; saleId: number; amount: number }[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
+  const [accountsUnavailable, setAccountsUnavailable] = useState(false);
+  const accountsRef = useRef<{ customerId: number; signature: string } | null>(null);
+  const [reload, setReload] = useState(0);
+  const accountsEpoch = useRef(0);
 
   const mayCollect = usePermission("debts.collect");
-  const canCollect = mayCollect && jornadaOpen && !jornadaRejected;
+  const canCollect = mayCollect && jornadaOpen && !jornadaRejected && accountsLoaded && !loadingAccounts && !accountsUnavailable;
   const inputId = useId();
   const changeId = useId();
   const errorId = useId();
@@ -84,35 +91,79 @@ export default function DebtPaymentDialog({
   const totalCents = activeAmount;
   const total = formatCents(activeAmount);
 
-  // Lazy load the customer's open debt accounts when opening the dialog
-  useEffect(() => {
+  const applyAccounts = useCallback((items: { id: number; saleId: number; amount: number }[]) => {
+    const signature = JSON.stringify(items.map(a => [a.saleId, a.amount]).sort((a, b) => a[0] - b[0]));
+    const previous = accountsRef.current;
+    if (previous?.customerId === debtor.customerID && previous.signature !== signature) {
+      setCashReceived("");
+      setTransferDialogOpen(false);
+      setError(items.length
+        ? "La deuda cambió en otra terminal. Revisa el total actualizado y confirma nuevamente."
+        : "La deuda cambió en otra terminal y ya no tiene cuentas pendientes.");
+    }
+    accountsRef.current = { customerId: debtor.customerID, signature };
+    setAccounts(items);
+    setAccountsLoaded(true);
+    setAccountsUnavailable(false);
+    setJornadaRejected(false);
+  }, [debtor.customerID]);
+  useDebtAccountsSnapshot(debtor.customerID, snapshot => {
+    accountsEpoch.current += 1;
+    applyAccounts(snapshot.accounts);
+    setLoadingAccounts(false);
+  }, { enabled: open });
+
+  // Start the critical account read in the SSE callback, before the broader
+  // route refresh. Superseded responses cannot overwrite newer account data.
+  const loadAccounts = useCallback(async () => {
     if (!open) return;
-    let cancelled = false;
-    Promise.resolve().then(() => {
-      if (cancelled) return;
+    const epoch = ++accountsEpoch.current;
+    if (accountsRef.current?.customerId !== debtor.customerID) {
       setLoadingAccounts(true);
       setError("");
       setAccounts([]);
-      return getCustomerDebtAccounts(debtor.customerID);
-    })
-      .then((res) => {
-        if (cancelled || !res) return;
-        if (res.success && res.data) {
-          setAccounts(res.data);
-        } else {
-          setError("No se pudieron cargar las cuentas activas.");
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setError("Error al consultar las cuentas del cliente.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingAccounts(false);
-      });
+      setAccountsLoaded(false);
+    } else {
+      setLoadingAccounts(true);
+    }
+    try {
+      const response = await trackAction(fetch(`/api/debts/${debtor.customerID}`, {
+        cache: "no-store", credentials: "same-origin",
+      }));
+      if (!response.ok) throw new Error("DEBT_ACCOUNTS_UNAVAILABLE");
+      const res: Awaited<ReturnType<typeof getCustomerDebtAccounts>> = await response.json();
+      if (epoch !== accountsEpoch.current) return;
+      if (res.success && res.data) {
+        applyAccounts(res.data);
+      } else {
+        setAccountsUnavailable(true);
+        setError("No se pudieron cargar las cuentas activas.");
+      }
+    } catch {
+      if (epoch === accountsEpoch.current) {
+        setAccountsUnavailable(true);
+        setError("Error al consultar las cuentas del cliente.");
+      }
+    } finally {
+      if (epoch === accountsEpoch.current) setLoadingAccounts(false);
+    }
+  }, [open, debtor.customerID, applyAccounts]);
+  useRealtimeTopics(["debtors", "jornada.status"], () => {
+    if (getDebtAccountsSnapshot(debtor.customerID)) { setJornadaRejected(false); return; }
+    void loadAccounts();
+  }, { enabled: open });
+  useEffect(() => {
+    if (!open) {
+      accountsRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    void Promise.resolve().then(() => { if (!cancelled) return loadAccounts(); });
     return () => {
       cancelled = true;
+      accountsEpoch.current += 1;
     };
-  }, [open, debtor.customerID]);
+  }, [open, loadAccounts, reload]);
 
   const value = cashReceived.trim().replace(",", ".");
   let cashReceivedCents: bigint | null = null;
@@ -158,6 +209,11 @@ export default function DebtPaymentDialog({
       setError("No hay cuentas activas disponibles para cobrar.");
       return false;
     }
+    const expectedTotal = Number(totalCents);
+    if (!Number.isSafeInteger(expectedTotal)) {
+      setError("El total supera el límite permitido para un cobro.");
+      return false;
+    }
 
     // React state alone does not block a second click in the same event turn.
     settlingRef.current = true;
@@ -165,7 +221,7 @@ export default function DebtPaymentDialog({
     setError("");
     try {
       const salesToPay = accounts.map((a) => ({ id: a.saleId })) as unknown as Sale[];
-      const result = await payAccount(debtor.customerID, salesToPay, paymentMethod);
+      const result = await trackAction(payAccount(debtor.customerID, salesToPay, paymentMethod, expectedTotal));
       if (result.success) {
         setOpen(false);
         setCashDialogOpen(false);
@@ -178,6 +234,10 @@ export default function DebtPaymentDialog({
       } else if (result.error === "NO_OPEN_JORNADA") {
         setJornadaRejected(true);
         setError("No hay jornada abierta. Abre una jornada para registrar cobros.");
+      } else if (result.error === "SALES_CHANGED" || result.error === "NO_DEBT_SALES") {
+        setError("La deuda cambió. Revisa el total actualizado antes de confirmar el cobro.");
+        setCashReceived("");
+        setReload(value => value + 1);
       } else {
         setError("No se pudo registrar el cobro. Revisa la cuenta e inténtalo de nuevo.");
       }
@@ -216,7 +276,7 @@ export default function DebtPaymentDialog({
             </DialogDescription>
           </DialogHeader>
 
-          {loadingAccounts ? (
+          {!accountsLoaded && loadingAccounts ? (
             <div className="flex flex-col items-center justify-center py-8 text-muted-foreground gap-2">
               <Loader2 className="h-6 w-6 animate-spin" />
               <span>Cargando cuentas pendientes...</span>
@@ -224,6 +284,7 @@ export default function DebtPaymentDialog({
           ) : cashDialogOpen ? (
             <form onSubmit={(event) => event.preventDefault()} className="flex min-h-0 flex-1 flex-col gap-4">
               <div role="region" aria-label="Datos del pago en efectivo" className="min-h-0 flex-1 overflow-y-auto">
+                <p className="mb-3 font-semibold tabular-nums" aria-live="polite">Total a cobrar: ${total}</p>
                 <label htmlFor={inputId} className="mb-2 block text-sm font-medium">
                   Efectivo recibido
                 </label>
@@ -280,7 +341,7 @@ export default function DebtPaymentDialog({
                 </Button>
                 <Button
                   type="button"
-                  disabled={settling || !canCollect || cashReceivedCents === null || cashReceivedInvalid || cashReceivedInsufficient}
+                  disabled={settling || !canCollect || accounts.length === 0 || cashReceivedCents === null || cashReceivedInvalid || cashReceivedInsufficient}
                   onClick={handlePayAccount}
                   className="w-full sm:w-auto"
                 >
@@ -317,7 +378,7 @@ export default function DebtPaymentDialog({
                   </Select>
                 </div>
 
-                {!canCollect && (
+                {(!jornadaOpen || jornadaRejected) && (
                   <p role="alert" className="text-sm text-destructive">
                     No hay jornada abierta. Abre una jornada para registrar cobros.
                   </p>
@@ -373,6 +434,7 @@ export default function DebtPaymentDialog({
           onCancel={() => { setError(""); setTransferDialogOpen(false); }}
           onConfirm={handlePayAccount}
           errorMessage={error}
+          disabled={!canCollect || accounts.length === 0}
         />
       )}
     </>

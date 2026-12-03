@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { UserRole } from "@/lib/auth-types";
 import { CAPABILITIES, DEFAULT_ROLE_PERMISSIONS, isConfigurable, type Capability, type RolePermissions } from "@/lib/permissions";
 import prisma from "@/lib/prisma";
+import { toSafeInteger } from "@/lib/scaled-values";
 import type { AuthorizationContext } from "@/lib/server-permissions";
 import {
   canReceiveTopic,
   type RealtimeAuthRevokedPayload,
   type RealtimeChangePayload,
+  type RealtimeDebtAccounts,
   type RealtimePublishMeta,
   type RealtimeReadyPayload,
   type RealtimeResyncPayload,
@@ -21,6 +23,7 @@ interface StoredEvent {
   seq: number;
   topics: readonly RealtimeTopic[];
   meta?: RealtimePublishMeta;
+  debtAccounts?: RealtimeDebtAccounts;
   ts: number;
 }
 
@@ -43,6 +46,7 @@ interface BrokerState {
   subscribers: Map<string, RealtimeSubscriber>;
   authorizationRevision: number;
   permissionRevisions: Partial<Record<UserRole, number>>;
+  debtQueue?: Promise<void>;
 }
 
 const globalForRealtime = globalThis as unknown as {
@@ -122,6 +126,7 @@ function deliverEvent(subscriber: RealtimeSubscriber, broker: BrokerState, event
   const allowed = event.topics.filter((topic) => canReceiveTopic(subscriber.auth, topic, event.meta));
   if (allowed.length === 0) return true;
   const payload: RealtimeChangePayload = { topics: allowed, ts: event.ts };
+  if (event.debtAccounts && allowed.includes("debtors")) payload.debtAccounts = event.debtAccounts;
   return sendSafe(
     subscriber,
     formatSseEvent("change", payload, `${broker.instanceId}:${event.seq}`),
@@ -249,6 +254,7 @@ export function subscribeRealtime(
 export function publishChange(
   topics: readonly RealtimeTopic[],
   meta?: RealtimePublishMeta,
+  debtAccounts?: RealtimeDebtAccounts,
 ): number {
   const broker = getBroker();
   const uniqueTopics = Array.from(new Set(topics));
@@ -259,6 +265,7 @@ export function publishChange(
     seq: broker.seq,
     topics: uniqueTopics,
     meta,
+    debtAccounts,
     ts: Date.now(),
   };
 
@@ -280,6 +287,34 @@ export function publishChange(
   }
 
   return event.seq;
+}
+
+/** Serialize snapshot reads and publication so a late publisher cannot replay
+ * an older debt state after a newer collection. Called only after commit. */
+export function publishDebtChange(topics: readonly RealtimeTopic[], customerId: number): Promise<number> {
+  const broker = getBroker();
+  const task = (broker.debtQueue ?? Promise.resolve()).then(async () => {
+    let snapshot: RealtimeDebtAccounts | undefined;
+    try {
+      const rows = await prisma.debtors.findMany({
+        where: { customerID: customerId, status: "DEBT", sales: { status: "DEBT" } },
+        select: { id: true, saleID: true, amountCents: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 201,
+      });
+      // Bound replay memory and stream frame sizes; larger accounts resync
+      // through the authenticated read instead of filling subscriber queues.
+      if (rows.length <= 200) snapshot = {
+        customerId,
+        accounts: rows.map(row => ({ id: row.id, saleId: row.saleID, amount: toSafeInteger(row.amountCents) })),
+      };
+    } catch {
+      // A saved payment stays successful if notification enrichment fails.
+      // The ordinary topic still invalidates clients for an authorized read.
+    }
+    return publishChange(topics, undefined, snapshot);
+  });
+  broker.debtQueue = task.then(() => undefined, () => undefined);
+  return task;
 }
 
 async function loadRolePermissions(role: UserRole): Promise<RolePermissions> {

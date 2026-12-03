@@ -65,11 +65,21 @@ describe("issue72 realtime browser lifecycle", () => {
     const { trackAction } = await import("@/lib/action-tracker");
     let resolve!: () => void;
     const action = trackAction(new Promise<void>(done => { resolve = done; }));
+    const debt = vi.fn();
+    const unsubscribe = client.subscribeDebtAccounts(7, debt);
     await emit('event: change\ndata: {"topics":["sales","inventory","unknown"]}\n\n');
     await emit('event: change\ndata: {"topics":["sales"]}\n\n');
+    const snapshot = { customerId: 7, accounts: [{ id: 11, saleId: 12, amount: 2500 }] };
+    await emit(`event: change\ndata: ${JSON.stringify({ topics: ["debtors"], debtAccounts: snapshot })}\n\n`);
+    expect(debt).toHaveBeenCalledExactlyOnceWith(snapshot);
+    expect(client.getDebtAccountsSnapshot(7)).toEqual(snapshot);
+    await emit('event: change\ndata: {"topics":["debtors"],"debtAccounts":{"customerId":7,"accounts":[{"id":11,"saleId":12,"amount":"bad"}]}}\n\n');
+    expect(debt).toHaveBeenCalledTimes(1);
+    expect(client.getDebtAccountsSnapshot(7)).toBeUndefined();
     await flush(); expect(refresh).not.toHaveBeenCalled();
     resolve(); await action; await settle();
-    expect(refresh).toHaveBeenCalledExactlyOnceWith(["sales", "inventory"], false);
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(["sales", "inventory", "debtors"], false);
+    unsubscribe();
   });
 
   it("keeps idle tabs free of repeated requests and reconnects with the received cursor", async () => {

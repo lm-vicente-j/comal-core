@@ -65,8 +65,21 @@ for (const viewport of viewports) {
                             const expectedCount = operation === "sale" && failure === "before-commit" ? 0 : 1;
                             await expect.poll(async () => (await scenario.pool.query<{ count: number }>('SELECT count(*)::int AS count FROM sales WHERE "jornadaId"=$1', [scenario.jornada])).rows[0].count).toBe(expectedCount);
                             if (expectedCount) await expect.poll(async () => (await scenario.pool.query('SELECT status FROM sales WHERE "jornadaId"=$1', [scenario.jornada])).rows[0].status).toBe(expectedStatus);
-                            // Recovery must release the in-flight controls before navigation.
-                            await expect(submit).toBeEnabled();
+                            if (operation === "payment" && failure === "response-lost") {
+                                // SSE confirms the committed collection even when its HTTP
+                                // response is lost. A paid account must not offer a retry.
+                                const dialog = a.getByRole("dialog", { name: "Cobrar en efectivo", exact: true });
+                                await expect.poll(() => dialog.evaluateAll(elements => {
+                                    if (!elements.length) return true;
+                                    const root = elements[0];
+                                    const alert = root.querySelector('[role="alert"]')?.textContent ?? "";
+                                    const confirm = Array.from(root.querySelectorAll("button")).find(button => button.textContent === "Confirmar y cerrar");
+                                    return alert.includes("ya no tiene cuentas pendientes") && confirm?.disabled === true;
+                                })).toBe(true);
+                            } else {
+                                // Uncommitted operations must release controls for retry.
+                                await expect(submit).toBeEnabled();
+                            }
                             expect(submissions, "a double click must send only one mutation before an explicit retry").toBe(1);
                         } finally { await a.unrouteAll({ behavior: "wait" }); }
                         if (failure === "before-commit") {
@@ -74,7 +87,7 @@ for (const viewport of viewports) {
                             await expect.poll(async () => (await scenario.pool.query('SELECT status FROM sales WHERE "jornadaId"=$1', [scenario.jornada])).rows[0]?.status)
                                 .toBe(operation === "sale" ? "UNPAID" : operation === "debt" ? "DEBT" : "PAID");
                         }
-                        if (failure === "response-lost" && operation !== "sale") {
+                        if (failure === "response-lost" && operation === "debt") {
                             const retry = a.waitForResponse(r => actionRequest(r.request()) && (r.request().postData() ?? "").startsWith(`[${scenario.customer},`));
                             await submit.click();
                             await retry;

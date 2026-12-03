@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readNetSavingsCashOut } from "@/lib/savings-accounting";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
-import { publishChange } from "@/lib/realtime/broker";
+import { publishChange, publishDebtChange } from "@/lib/realtime/broker";
 import type { RealtimeTopic } from "@/lib/realtime/topics";
 import { auth } from "../auth";
 import { isAdmin } from "../permissions";
@@ -599,7 +599,8 @@ export async function createSale(
         if (status === "PAID") topics.push("jornada.cash");
         if (status === "PAID" || status === "DEBT") topics.push("analytics");
         if (customerID > 0) topics.push("customers");
-        publishChange(topics);
+        if (topics.includes("debtors") && customerID > 0) await publishDebtChange(topics, customerID);
+        else publishChange(topics);
     }
 
     return transactionResult;
@@ -1118,7 +1119,8 @@ export async function cancelSaleAction(saleId: number): Promise<ActionResult> {
         const topics: RealtimeTopic[] = ["sales", "inventory"];
         if (txOutcome.revalidateDebtors) topics.push("debtors", "analytics");
         if (txOutcome.customerID != null) topics.push("customers");
-        publishChange(topics);
+        if (txOutcome.revalidateDebtors && txOutcome.customerID != null) await publishDebtChange(topics, txOutcome.customerID);
+        else publishChange(topics);
     }
 
     return txOutcome.result;
@@ -1370,7 +1372,8 @@ export async function updateSaleQuantity(saleId: number, quantity: number, produ
         const topics: RealtimeTopic[] = ["sales", "inventory"];
         if (txOutcome.revalidateDebtors) topics.push("debtors", "analytics");
         if (txOutcome.customerID != null) topics.push("customers");
-        publishChange(topics);
+        if (txOutcome.revalidateDebtors && txOutcome.customerID != null) await publishDebtChange(topics, txOutcome.customerID);
+        else publishChange(topics);
     }
 
     return txOutcome.result;

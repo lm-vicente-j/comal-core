@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hasPendingActions, subscribeActionsIdle } from "@/lib/action-tracker";
-import { isRealtimeTopic, type RealtimeTopic } from "./topics";
+import { isRealtimeTopic, type RealtimeTopic, type RealtimeDebtAccounts } from "./topics";
 
 const COALESCE_WINDOW_MS = 120;
 const HIDDEN_DISCONNECT_DELAY_MS = 10_000;
@@ -20,9 +20,39 @@ const pendingTopics = new Set<RealtimeTopic>();
 let pendingFullResync = false;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let activeRouteRefresh: RouteRefreshHandler | null = null;
+const debtSnapshots = new Map<number, RealtimeDebtAccounts>();
+const debtListeners = new Map<number, Set<(snapshot: RealtimeDebtAccounts) => void>>();
+
+function parseDebtSnapshot(value: unknown): RealtimeDebtAccounts | null {
+  if (!value || typeof value !== "object") return null;
+  const snapshot = value as Partial<RealtimeDebtAccounts>;
+  if (!Number.isSafeInteger(snapshot.customerId) || Number(snapshot.customerId) <= 0
+    || !Array.isArray(snapshot.accounts) || snapshot.accounts.length > 200) return null;
+  if (!snapshot.accounts.every(item => item && typeof item === "object"
+    && Number.isSafeInteger(item.id) && item.id > 0
+    && Number.isSafeInteger(item.saleId) && item.saleId > 0
+    && Number.isSafeInteger(item.amount) && item.amount >= 0)) return null;
+  if (new Set(snapshot.accounts.map(item => item.saleId)).size !== snapshot.accounts.length) return null;
+  return snapshot as RealtimeDebtAccounts;
+}
+
+export function getDebtAccountsSnapshot(customerId: number): RealtimeDebtAccounts | undefined {
+  return debtSnapshots.get(customerId);
+}
+
+export function subscribeDebtAccounts(customerId: number, listener: (snapshot: RealtimeDebtAccounts) => void): () => void {
+  let listeners = debtListeners.get(customerId);
+  if (!listeners) { listeners = new Set(); debtListeners.set(customerId, listeners); }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) { debtListeners.delete(customerId); debtSnapshots.delete(customerId); }
+  };
+}
 
 function notifyListeners(topics: readonly RealtimeTopic[] | null, isResync: boolean) {
   if (isResync) {
+    debtSnapshots.clear();
     resyncRevision += 1;
     const called = new Set<() => void>();
     for (const listener of resyncListeners) {
@@ -202,6 +232,7 @@ export function startRealtimeClient({
   onRouteRefresh: RouteRefreshHandler;
   onAuthRevoked: AuthRevokedHandler;
 }): () => void {
+  debtSnapshots.clear();
   activeRouteRefresh = onRouteRefresh;
 
   let disposed = false;
@@ -262,6 +293,7 @@ export function startRealtimeClient({
     }
 
     if (parsed.event === "auth_revoked") {
+      debtSnapshots.clear();
       stopped = true;
       clearRetryTimer();
       abortConnection();
@@ -270,6 +302,7 @@ export function startRealtimeClient({
     }
 
     if (parsed.event === "resync") {
+      debtSnapshots.clear();
       pendingFullResync = true;
       scheduleFlush();
       return;
@@ -277,8 +310,22 @@ export function startRealtimeClient({
 
     if (parsed.event === "change") {
       try {
-        const body = JSON.parse(parsed.data) as { topics?: unknown };
+        const body = JSON.parse(parsed.data) as { topics?: unknown; debtAccounts?: unknown };
         if (Array.isArray(body.topics)) {
+          if (body.topics.includes("debtors")) {
+            const snapshot = parseDebtSnapshot(body.debtAccounts);
+            if (snapshot) {
+              const listeners = debtListeners.get(snapshot.customerId);
+              if (listeners?.size) {
+                debtSnapshots.set(snapshot.customerId, snapshot);
+                // Critical payment data is applied immediately. Broader route
+                // refreshes still coalesce and wait for in-flight actions.
+                for (const listener of listeners) listener(snapshot);
+              }
+            } else {
+              debtSnapshots.clear();
+            }
+          }
           let added = false;
           for (const topic of body.topics) {
             if (isRealtimeTopic(topic)) {
@@ -410,6 +457,7 @@ export function startRealtimeClient({
 
   return () => {
     disposed = true;
+    debtSnapshots.clear();
     if (activeRouteRefresh === onRouteRefresh) {
       activeRouteRefresh = null;
     }
@@ -480,4 +528,19 @@ export function useRealtimeTopics(
       savedCallback.current();
     });
   }, [stableTopics, enabled]);
+}
+
+/** Live debt snapshots bypass read/action deferral; payments still validate on
+ * the server. Reconnects and invalidations without a snapshot use a fresh read. */
+export function useDebtAccountsSnapshot(
+  customerId: number,
+  callback: (snapshot: RealtimeDebtAccounts) => void,
+  { enabled = true }: { enabled?: boolean } = {},
+): void {
+  const savedCallback = useRef(callback);
+  useEffect(() => { savedCallback.current = callback; }, [callback]);
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeDebtAccounts(customerId, snapshot => savedCallback.current(snapshot));
+  }, [customerId, enabled]);
 }

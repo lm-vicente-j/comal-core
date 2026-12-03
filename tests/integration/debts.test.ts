@@ -112,7 +112,12 @@ describe("debts actions", () => {
 
     it("payAccount marks debts paid and lowers the balance", async () => {
         loginAs("ADMIN", adminId);
-        const res = await payAccount(customerId, sales, "CASH");
+        expect(await payAccount(customerId, sales, "CASH", 9999)).toMatchObject({
+            success: false, error: "SALES_CHANGED",
+        });
+        expect(await prisma.debtors.count({ where: { customerID: customerId, status: "DEBT" } })).toBe(2);
+        expect((await prisma.customer.findUniqueOrThrow({ where: { id: customerId } })).currentBalanceCents).toBe(BigInt(10000));
+        const res = await payAccount(customerId, sales, "CASH", 10000);
         expect(res).toMatchObject({ success: true });
 
         const debtors = await prisma.debtors.findMany();

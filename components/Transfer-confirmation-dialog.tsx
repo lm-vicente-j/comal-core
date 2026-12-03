@@ -26,12 +26,14 @@ export default function TransferConfirmationDialog({
   onCancel,
   onConfirm,
   errorMessage,
+  disabled = false,
 }: {
   accountLabel: string | null;
   total: number | bigint;
   onCancel: () => void;
   onConfirm: () => Promise<boolean>;
   errorMessage?: string;
+  disabled?: boolean;
 }) {
   const [clabe, setClabe] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -58,7 +60,7 @@ export default function TransferConfirmationDialog({
   const formattedClabe = clabe?.replace(/\s/g, "").match(/.{1,4}/g)?.join(" ") || "";
 
   const handleConfirm = async () => {
-    if (confirming || clabe === null) return;
+    if (confirming || clabe === null || disabled) return;
     setConfirming(true);
     setError("");
     try {
@@ -106,7 +108,7 @@ export default function TransferConfirmationDialog({
             <Button ref={cancelRef} type="button" variant="outline" disabled={confirming} onClick={onCancel} className="min-h-11">
               Cancelar
             </Button>
-            <Button type="button" disabled={confirming || clabe === null} onClick={() => void handleConfirm()} className="h-auto min-h-11 whitespace-normal py-2">
+            <Button type="button" disabled={confirming || clabe === null || disabled} onClick={() => void handleConfirm()} className="h-auto min-h-11 whitespace-normal py-2">
               {confirming ? "Registrando cobro..." : "Confirmar transferencia recibida"}
             </Button>
           </DialogFooter>

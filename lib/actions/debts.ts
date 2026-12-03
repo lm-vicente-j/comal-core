@@ -7,7 +7,7 @@ import prisma from "../prisma"
 import { lockOpenJornada } from "../ticket-reservations";
 import { Sale } from "./sales";
 import { revalidatePath } from "next/cache";
-import { publishChange } from "@/lib/realtime/broker";
+import { publishDebtChange } from "@/lib/realtime/broker";
 import { PaymentMethod, SaleStatus } from "@/app/generated/prisma/enums";
 import { auth } from "../auth";
 import { canCurrentUser } from "../server-permissions";
@@ -387,7 +387,7 @@ export async function toDebt(
             revalidatePath("/debtors");
             revalidatePath("/admin/jornada");
             revalidatePath("/(dashboard)", "layout");
-            publishChange(["sales", "debtors", "customers", "analytics"]);
+            await publishDebtChange(["sales", "debtors", "customers", "analytics"], customerId);
         }
         return txResult;
 
@@ -405,7 +405,8 @@ export async function toDebt(
 export async function payAccount(
     customerID: number,
     sales: (Pick<Sale, "id"> & Partial<Sale>)[],
-    paymentMethod: PaymentMethod
+    paymentMethod: PaymentMethod,
+    expectedTotal?: number
 ): Promise<ActionResult> {
     const session = await auth();
     if (!session?.user) return actionFail("UNAUTHORIZED");
@@ -419,7 +420,8 @@ export async function payAccount(
         customerID: PositiveInt4Schema,
         sales: z.array(SalesSchema.pick({ id: true })).min(1),
         paymentMethod: PaymentMethodSchema,
-    }).safeParse({ customerID, sales, paymentMethod });
+        expectedTotal: z.number().int().safe().nonnegative().optional(),
+    }).safeParse({ customerID, sales, paymentMethod, expectedTotal });
     if (!input.success) return actionFail("INVALID_INPUT");
 
     try {
@@ -439,6 +441,13 @@ export async function payAccount(
             const activeJornada = await lockOpenJornada(tx);
             if (!activeJornada) return actionFail("NO_OPEN_JORNADA");
 
+            // Hold both amounts stable until the collection commits, including
+            // concurrent edits that do not use the jornada advisory lock.
+            await tx.$queryRaw(Prisma.sql`
+                SELECT s.id FROM sales s JOIN debtors d ON d."saleID" = s.id
+                WHERE s.id IN (${Prisma.join(Array.from(uniqueSaleIds))})
+                ORDER BY s.id FOR UPDATE OF s, d
+            `);
             const dbSales = await tx.sales.findMany({
                 where: { id: { in: Array.from(uniqueSaleIds) }, status: "DEBT" },
                 select: {
@@ -469,6 +478,9 @@ export async function payAccount(
             const minSafe = BigInt(Number.MIN_SAFE_INTEGER);
             const isSafeBigInt = (v: bigint) => v >= minSafe && v <= maxSafe;
             const totalToCollect = dbSales.reduce((sum, s) => sum + (s.debtors?.amountCents ?? s.totalCents ?? BigInt(0)), BigInt(0));
+            if (input.data.expectedTotal !== undefined && totalToCollect !== BigInt(input.data.expectedTotal)) {
+                return actionFail("SALES_CHANGED");
+            }
             const today = businessDate(now);
             const todayRange = timestampRange({ from: today, to: today });
 
@@ -596,7 +608,7 @@ export async function payAccount(
             revalidatePath("/debtors");
             revalidatePath("/admin/jornada");
             revalidatePath("/(dashboard)", "layout");
-            publishChange(["sales", "debtors", "customers", "jornada.cash", "analytics"]);
+            await publishDebtChange(["sales", "debtors", "customers", "jornada.cash", "analytics"], customerID);
         }
         return txResult;
 

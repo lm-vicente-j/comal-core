@@ -30,6 +30,12 @@ export interface RealtimeReadyPayload {
 export interface RealtimeChangePayload {
   topics: RealtimeTopic[];
   ts: number;
+  debtAccounts?: RealtimeDebtAccounts;
+}
+
+export interface RealtimeDebtAccounts {
+  customerId: number;
+  accounts: { id: number; saleId: number; amount: number }[];
 }
 
 export interface RealtimeResyncPayload {

@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
 import type { AuthorizationContext } from "@/lib/server-permissions";
 
-const db = vi.hoisted(() => ({ permissions: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ default: { rolePermission: { findMany: db.permissions } } }));
+const db = vi.hoisted(() => ({ permissions: vi.fn(), debts: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ default: { rolePermission: { findMany: db.permissions }, debtors: { findMany: db.debts } } }));
 
-import { closeAllRealtimeStreams, notifyRolePermissionsChanged, parseCursor, publishChange, revokeRealtimeSessions, subscribeRealtime } from "@/lib/realtime/broker";
+import { closeAllRealtimeStreams, notifyRolePermissionsChanged, parseCursor, publishChange, publishDebtChange, revokeRealtimeSessions, subscribeRealtime } from "@/lib/realtime/broker";
 
 function listen(role: AuthorizationContext["role"] = "ADMIN", cursor: string | null = null, userId = 1) {
   const frames: string[] = [];
@@ -20,11 +20,12 @@ beforeEach(() => {
   closeAllRealtimeStreams();
   delete (globalThis as { __comalRealtimeBroker?: unknown }).__comalRealtimeBroker;
   db.permissions.mockReset().mockResolvedValue([]);
+  db.debts.mockReset().mockResolvedValue([]);
 });
 afterEach(() => { closeAllRealtimeStreams(); vi.restoreAllMocks(); });
 
 describe("issue72 authenticated realtime broker", () => {
-  it("replays authorized topics and coalesces missed changes", () => {
+  it("replays authorized topics and coalesces missed changes", async () => {
     const first = listen("STAFF");
     const cursor = first.frames[0].match(/^id: (.+)$/m)![1];
     if (first.result.accepted) first.result.unsubscribe();
@@ -35,6 +36,16 @@ describe("issue72 authenticated realtime broker", () => {
     expect(next.frames).toHaveLength(2);
     expect(next.frames[1]).toContain('"topics":["sales","expenses"]');
     expect(next.frames.join("")).not.toContain('"analytics"');
+    let resolve!: (rows: { id: number; saleID: number; amountCents: bigint }[]) => void;
+    db.debts.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    const original = publishDebtChange(["debtors"], 7);
+    const collected = publishDebtChange(["debtors"], 7);
+    await Promise.resolve();
+    expect(db.debts).toHaveBeenCalledTimes(1);
+    resolve([{ id: 11, saleID: 12, amountCents: BigInt(2500) }]);
+    await Promise.all([original, collected]);
+    expect(next.frames.at(-2)).toContain('"debtAccounts":{"customerId":7,"accounts":[{"id":11,"saleId":12,"amount":2500}]}');
+    expect(next.frames.at(-1)).toContain('"debtAccounts":{"customerId":7,"accounts":[]}');
   });
 
   it("requests resync after cursor eviction, process change, and invalid input", () => {
