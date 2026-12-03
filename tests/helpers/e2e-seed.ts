@@ -10,6 +10,7 @@ import { PrismaClient } from "@/app/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 import { createPinLookupHash } from "../../lib/auth-crypto";
+import { businessDate, shiftCalendarDate } from "../../lib/analytics";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -47,7 +48,8 @@ async function main() {
         prisma.rolePermission.deleteMany(),
         prisma.authRateLimit.deleteMany(),
         prisma.securityAudit.deleteMany(),
-        prisma.setting.deleteMany({ where: { OR: [{ key: { startsWith: "AUTH_LOCKOUT:" } }, { key: { in: ["CASH_COUNT_TOLERANCE_CENTS", "CLABE"] } }] } }),
+        // Each browser run starts with default business and printer settings.
+        prisma.setting.deleteMany(),
         prisma.users.deleteMany(),
     ]);
 
@@ -110,12 +112,15 @@ async function main() {
         data: { openedBy: admin.id, openingAmountCents: 50000, status: "OPEN" },
     });
 
+    // History fixtures precede today's expenses even when UTC is already on
+    // the next date. bill.date stores a calendar day, not the current instant.
+    const historyDate = new Date(`${shiftCalendarDate(businessDate(), -1)}T00:00:00.000Z`);
     await prisma.bill.createMany({
         data: Array.from({ length: E2E.seedBills }, (_, i) => ({
             amountCents: 1000,
             category: "Otros",
             description: `Gasto seed ${i + 1}`,
-            date: new Date(),
+            date: historyDate,
             registered_by: admin.id,
             jornadaId: jornada.id,
             payment_method: "CASH" as const,

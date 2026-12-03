@@ -81,7 +81,9 @@ export async function resetDb() {
         await tx.securityAudit.deleteMany();
         await tx.users.deleteMany();
         await tx.installationState.upsert({ where: { id: 1 }, create: { id: 1, initializedAt: new Date() }, update: { initializedAt: new Date() } });
-        await tx.setting.deleteMany({ where: { OR: [{ key: { startsWith: "TICKET_RES:" } }, { key: { startsWith: "AUTH_LOCKOUT:" } }, { key: { in: ["CASH_COUNT_TOLERANCE_CENTS", "CLABE"] } }] } });
+        // Business and printer settings also make an installation populated.
+        // Reset every key so bootstrap eligibility cannot depend on suite order.
+        await tx.setting.deleteMany();
     }, { maxWait: 10_000, timeout: 30_000 });
 }
 

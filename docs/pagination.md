@@ -89,7 +89,10 @@ handles page clamping and listens for application auto-refresh ticks. It retains
 valid rows during background refresh and shows explicit loading or error states
 for navigation and failed requests. Mutation success handlers must call its
 `refresh()` explicitly; `router.refresh()` alone does not invalidate client-owned
-list data. Show `PaginationErrorState` on failure and avoid presenting a loading
+list data. Paginated reads and product saves use `trackAction()` so automatic
+refresh waits for pending actions to settle. After a mutation, the explicit
+reload resolves the page; background refresh then continues on that page.
+Show `PaginationErrorState` on failure and avoid presenting a loading
 or failed query as an empty dataset. `DataPagination` owns desktop and mobile
 controls, sizes and accessible pending states. `MobilePagination` stops submit
 and keydown propagation on its page-jump form and selector dialog so embedded
@@ -189,7 +192,6 @@ npm run test:e2e -- tests/e2e/97-adversarial-mobile-r3.adversarial.spec.ts --pro
 npm run test:e2e -- tests/e2e/98-mobile-pagination-fixed.spec.ts tests/e2e/99-adversarial-5de86fc.adversarial.spec.ts tests/e2e/100-adversarial-focus-round2.adversarial.spec.ts tests/e2e/101-adversarial-focus-round3.adversarial.spec.ts --project desktop
 ```
 
-See [focus scenarios](testing.md#pagination-focus-regressions) and the
-[current validation](testing.md#issue-60-validation-2026-11-26). The round-3 file
-also contains two ordinary mobile layout failures outside the pagination flow;
-running the whole file must still report those failures.
+See [focus scenarios](testing.md#pagination-focus-regressions) and
+[navigation and fixture validation](testing.md#desktop-navigation-and-fixture-validation-2026-12-03)
+for Round 2/3 browser coverage and the forced save/refresh race.

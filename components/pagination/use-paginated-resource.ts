@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { ActionResult } from "@/lib/action-result";
 import { getPaginationMeta, type PaginatedResult, type PaginationError, type PaginationOptions } from "@/lib/pagination";
 import { getAutoRefreshTick, subscribeAutoRefresh } from "@/components/layout/auto-refresh";
+import { trackAction } from "@/lib/action-tracker";
 
 type Options = { enabled?: boolean; onPageClamp?: (page: number) => void };
 
@@ -37,7 +38,7 @@ export function usePaginatedResource<T extends PaginatedResult<unknown>>(
         const timer = setTimeout(async () => {
             setState(old => ({ ...old, loading: true }));
             let result: ActionResult<T, PaginationError>;
-            try { result = await loadPage(options); }
+            try { result = await trackAction(loadPage(options)); }
             catch { result = { success: false, error: "QUERY_FAILED" }; }
             if (cancelled || requestId !== requestRef.current) return;
             const criteria = JSON.stringify({ ...options, page: undefined });

@@ -30,6 +30,7 @@ function getBaseCost(product: ProductRow): bigint {
 }
 
 import { getProductPage } from "@/lib/actions/products";
+import { trackAction } from "@/lib/action-tracker";
 import { usePaginatedTable } from "@/components/pagination";
 import { DataPagination, PaginationErrorState, usePaginationState } from "@/components/pagination";
 
@@ -130,18 +131,18 @@ export function MobileMenuManager() {
 
         setSaving(true);
         try {
-            const response = currentItem
-                ? await saveProduct({
+            const response = await trackAction(currentItem
+                ? saveProduct({
                     id: currentItem.id,
                     name: formData.name,
                     price: (parseCents(formData.price) ?? 0),
                     recipes: recipesChanged ? sanitizedRecipes : undefined,
                 })
-                : await saveProduct({
+                : saveProduct({
                     name: formData.name,
                     price: (parseCents(formData.price) ?? 0),
                     recipes: sanitizedRecipes,
-                });
+                }));
 
             if (response.success) {
                 productPage.invalidate();

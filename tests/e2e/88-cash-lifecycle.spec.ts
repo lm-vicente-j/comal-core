@@ -103,11 +103,18 @@ for (const role of ["ADMIN", "SUPERVISOR", "STAFF"] as const) {
           await expect(page.locator("tbody tr")).toHaveCount(1);
           await page.getByRole("button", { name: /Cerrar cuenta/ }).click();
         }
-        const payment = page.getByRole("dialog");
+        const payment = page.getByRole("dialog", {
+          name: width === 320 ? "Cobrar en efectivo" : /^Pago de cuenta/,
+        });
         await payment.getByLabel("Efectivo recibido", { exact: true }).fill("50,50");
         await expect(payment.getByRole("status")).toContainText("$25.50");
         await payment.getByRole("button", { name: width === 320 ? "Cobrar $25.00" : "Confirmar y Cerrar", exact: true }).click();
         await expect(payment).toHaveCount(0);
+        const receipt = page.getByRole("dialog", { name: "Recibo", exact: true });
+        await expect(receipt).toBeVisible();
+        await expect(receipt).toContainText("El pago se registró correctamente.");
+        await receipt.getByRole("button", { name: "Cerrar", exact: true }).click();
+        await expect(receipt).toHaveCount(0);
         await expect.poll(async () => (await pool.query(
           'SELECT id FROM sales WHERE "paidJornadaId" = $1 AND status = \'PAID\' AND payment_method = \'CASH\'', [jornadaId],
         )).rowCount).toBe(1);

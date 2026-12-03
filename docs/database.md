@@ -252,6 +252,8 @@ Playwright uses a separate E2E database and
 `tests/helpers/e2e-seed.ts`. Both database runners call the common readiness gate
 in `tests/helpers/test-db-gate.ts` and reject names without a `_test` or
 `_test_e2e` suffix before deleting data. Pure tests do not connect to PostgreSQL.
+Both fixture paths clear all business and printer settings. Browser expense
+history uses the preceding business calendar day at UTC midnight.
 See [Testing](testing.md) for environment precedence, analytics localhost guards,
 schema setup and the populated-database warning.
 

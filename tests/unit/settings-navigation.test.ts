@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
 
 let mockPathname = "/pos";
-let mockSubMenu = "";
-const mockSetSubMenu = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
@@ -21,11 +19,6 @@ vi.mock("next/link", () => ({
     href: string;
     [key: string]: unknown;
   }) => React.createElement("a", { href, ...props }, children),
-}));
-
-vi.mock("@/lib/store", () => ({
-  useStore: (selector: (state: { subMenu: string; setSubMenu: (name: string) => void }) => unknown) =>
-    selector({ subMenu: mockSubMenu, setSubMenu: mockSetSubMenu }),
 }));
 
 vi.mock("@radix-ui/react-dialog", () => ({
@@ -53,7 +46,6 @@ describe("Ajustes container navigation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPathname = "/pos";
-    mockSubMenu = "";
   });
 
   describe("Desktop Sidebar", () => {
@@ -91,7 +83,6 @@ describe("Ajustes container navigation", () => {
     });
 
     it("shows General, Access, and Volver inside Ajustes for ADMIN and highlights active route", () => {
-      mockSubMenu = "Ajustes";
       mockPathname = "/admin/settings";
 
       const settingsHtml = renderToStaticMarkup(
@@ -124,8 +115,8 @@ describe("Ajustes container navigation", () => {
       expect(accessHtml).toMatch(/href="\/admin\/settings"[^>]*class="[^"]*bg-gray-200/);
     });
 
-    it("falls back to top-level view without Ajustes when non-ADMIN has stale subMenu='Ajustes'", () => {
-      mockSubMenu = "Ajustes";
+    it("does not reveal Ajustes on a restricted settings route for non-ADMIN", () => {
+      mockPathname = "/admin/settings";
 
       for (const role of ["SUPERVISOR", "STAFF"] as const) {
         const html = renderToStaticMarkup(

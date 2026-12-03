@@ -899,3 +899,73 @@ Verified checks on the completed implementation:
 Remaining focused test boundaries are exhaustive combinations of goal status
 and `goalId` filters, equal history timestamps, out-of-order picker responses
 and concurrent savings returns against cash counts, sales or payroll bounds.
+
+## Desktop navigation and fixture validation (2026-12-03)
+
+The desktop sidebar opens the module containing the active route on its first
+server and client render. Browsing another group leaves the page open; navigation
+or reload selects the active page's module. The selected group uses component
+state keyed by pathname.
+
+[`109-sidebar-reload.spec.ts`](../tests/e2e/109-sidebar-reload.spec.ts) covers:
+
+- Reloading Inventory after returning to the main module menu.
+- Reloading Inventory after browsing Finanzas.
+- Rendering Gestión before external scripts load and retaining the same entries
+  after hydration. The test holds Next.js scripts, waits for stylesheets and two
+  animation frames, then captures the visible sidebar labels.
+
+Each case requires Inventory to remain at `/admin/inventory` with its link
+visible and active. The first-paint capture contains Deudores, Inventario, Menu,
+CRM and Volver. The test attaches `menu-before-hydration`,
+`menu-after-hydration` and `menu-transition` to its result.
+
+### Fixtures and refresh coordination
+
+The shared database reset and browser seed clear every business and printer
+setting. The bootstrap regression verifies that resetting a fixture with receipt
+settings restores first-owner setup eligibility. Installation checks continue
+to require an empty database, a valid installation marker and the setup secret.
+
+Expense history fixtures use the preceding business calendar day at UTC midnight.
+The save tests run with the browser's current clock and at 05:00 UTC, when Mexico
+City is on the preceding date. Both desktop and mobile require the saved expense
+to appear in history.
+
+Product saves and paginated reads use the shared in-flight action tracker.
+Automatic refresh waits while an action is pending. The page-clamping test holds
+a save request, forces a visibility refresh and requires zero competing reads.
+After releasing the save, it requires exactly one reload, then verifies that
+background refresh resumes on the resolved page.
+
+Cash-lifecycle tests cover ADMIN, SUPERVISOR and delegated STAFF at 320px and
+1280px. They require the payment dialog to close, the paid receipt to show its
+success message and the receipt to close before continuing through persisted
+payment, balance and closing-count assertions. Mobile Jornada checks require
+operator names to use the twelve-character compact label and fit a 320px menu.
+
+### Verified checks
+
+| Check | Result |
+| --- | --- |
+| Full Vitest suite | 650 tests passed across 70 files |
+| Desktop/mobile browser sweep | 29 cases passed, including expenses, cash lifecycle, sidebar reload and Round 2/3 mobile checks |
+| Product and navigation follow-up | 10 cases passed, including creation, editing, pagination, gram recipes, sidebar reload and the forced save/refresh race |
+| Static checks | TypeScript, ESLint and `git diff --check` passed |
+
+Browser validation used Playwright-matched Chromium 159.0.8154.6 and Node
+26.13.1, with separate disposable databases `comal_ci_repair_test` and
+`comal_ci_repair_test_e2e`. The follow-up report records zero skipped, unexpected
+or flaky outcomes. These are ordinary blocking tests.
+
+Run the focused suites with a configured isolated E2E database:
+
+```bash
+npm run test:e2e -- tests/e2e/10-expenses.spec.ts tests/e2e/88-cash-lifecycle.spec.ts tests/e2e/96-adversarial-mobile-r2.adversarial.spec.ts tests/e2e/97-adversarial-mobile-r3.adversarial.spec.ts tests/e2e/109-sidebar-reload.spec.ts
+npm run test:e2e -- tests/e2e/40-menu.spec.ts tests/e2e/109-sidebar-reload.spec.ts --project desktop
+```
+
+Local validation logs are under `ci_results/ci-repair-final/`; reproduction
+artifacts are under `ci_results/ci-repair-baseline/`. The follow-up JSON and HTML
+reports are `ci_results/e2e-results.json` and `ci_results/html/`. Generated
+artifacts remain ignored by Git.

@@ -5,13 +5,18 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.10.0` does not establish
+The repository has no release tags. Package version `0.10.1` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Desktop sidebar coverage for route-based module selection and the first render
+  before hydration, plus fixture-reset and UTC/business-date expense regressions.
+- A forced save/refresh race check that verifies pending-write isolation, one
+  page reload and resumed automatic refresh on the resolved page.
 
 - Customer receipt printing from desktop and mobile POS through 58/80 mm browser
   layouts or a LAN ESC/POS printer. Shared settings control the receipt header,
@@ -107,6 +112,16 @@ is defined.
 - Apache License 2.0.
 
 ### Fixed
+
+- Desktop module selection follows the active route from the first render and
+  resets group browsing on navigation or reload.
+- Product saves and paginated reads participate in the shared action tracker so
+  automatic refresh waits for pending operations.
+- Database and browser fixtures clear all business and printer settings; expense
+  history fixtures use the preceding business calendar day.
+- Cash-lifecycle checks verify payment-dialog closure and paid-receipt handling
+  while retaining payment, balance and closing-count assertions. Mobile Jornada
+  checks enforce the twelve-character operator label.
 
 - Keep desktop product and account-products panels aligned at their lower edge.
 - Show a recoverable error when the browser test print throws in device settings.

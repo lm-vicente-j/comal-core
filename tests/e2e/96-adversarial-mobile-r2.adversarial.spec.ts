@@ -99,10 +99,17 @@ test.describe("Mobile UX adversarial checks (Round 2)", () => {
             await dialog.locator('input[name="price"]').fill("25");
 
             const pageRequests: string[] = [];
+            let releaseSave!: () => void;
+            const saveReleased = new Promise<void>(resolve => { releaseSave = resolve; });
+            let saveHeld = false;
             await page.route("**/admin/menu", async (route) => {
                 const req = route.request();
                 if (req.method() === "POST") {
                     const body = req.postData() ?? "";
+                    if (/"name":"R2Clamp Prod/.test(body)) {
+                        saveHeld = true;
+                        await saveReleased;
+                    }
                     if (/"search":"R2Clamp Prod"/.test(body)) {
                         pageRequests.push(body);
                     }
@@ -111,6 +118,16 @@ test.describe("Mobile UX adversarial checks (Round 2)", () => {
             });
 
             await dialog.getByRole("button", { name: "Actualizar" }).click();
+            try {
+                await expect.poll(() => saveHeld).toBe(true);
+                // Force the same refresh tick that can otherwise race this save
+                // on a slow runner. No read may compete with the pending write.
+                await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+                await page.waitForTimeout(500);
+                expect(pageRequests).toHaveLength(0);
+            } finally {
+                releaseSave();
+            }
             await expect(dialog.getByText("Guardado exitosamente.")).toBeVisible({ timeout: 15_000 });
             await expect(nav).toContainText("Página 2 de 2", { timeout: 15_000 });
 
@@ -118,6 +135,11 @@ test.describe("Mobile UX adversarial checks (Round 2)", () => {
             await page.waitForTimeout(500);
 
             expect(pageRequests).toHaveLength(1);
+            // Once the save and its reload settle, background refresh resumes
+            // with the clamped page rather than retaining a pending-action lock.
+            await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+            await expect.poll(() => pageRequests.length).toBe(2);
+            expect(JSON.parse(pageRequests[1])[0]).toMatchObject({ page: 2 });
         } finally {
             await page.unroute("**/admin/menu");
             await pool.query("DELETE FROM products WHERE name = ANY($1::text[])", [names]);
@@ -154,7 +176,8 @@ test.describe("Mobile UX adversarial checks (Round 2)", () => {
 
             await expect(page.getByRole("link", { name: "Cerrar y abrir nueva" })).toBeHidden();
             await page.getByRole("button", { name: "Menú de usuario" }).click();
-            await expect(page.getByRole("menuitem", { name: new RegExp(`Jornada #${openJornadaId}`) })).toContainText("De Other Supervisor R2 · pendiente");
+            // The compact Jornada label keeps the first 12 name characters.
+            await expect(page.getByRole("menuitem", { name: new RegExp(`Jornada #${openJornadaId}`) })).toContainText("De Other Superv... · pendiente");
             await page.keyboard.press("Escape");
 
             const mobilePos = page.locator("main > div.overflow-y-auto > div.lg\\:hidden");

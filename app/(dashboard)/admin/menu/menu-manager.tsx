@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/table"
 import { DataPagination, PaginationErrorState, usePaginationState, usePaginatedResource } from "@/components/pagination";
 import { usePaginatedTable } from "@/components/pagination";
+import { trackAction } from "@/lib/action-tracker";
 import {
     Command,
     CommandGroup,
@@ -435,12 +436,12 @@ export function MenuManager() {
 
             setSaving(true);
             try {
-                const response = await saveProduct({
+                const response = await trackAction(saveProduct({
                     id: currentItem.id,
                     price: (parseCents(formData.price) ?? 0),
                     name: formData.name,
                     recipes: recipesChanged ? sanitizedRecipes : undefined
-                });
+                }));
                 if (response.success) {
                     productPage.invalidate();
                     resetForm(false);
@@ -467,11 +468,11 @@ export function MenuManager() {
 
             setSaving(true);
             try {
-                const response = await saveProduct({
+                const response = await trackAction(saveProduct({
                     name: formData.name,
                     price: (parseCents(formData.price) ?? 0),
                     recipes: sanitizedRecipes
-                });
+                }));
                 if (response.success) {
                     productPage.invalidate();
                     resetForm(false);

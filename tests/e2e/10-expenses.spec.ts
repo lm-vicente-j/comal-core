@@ -1,8 +1,16 @@
 import { test, expect } from "@playwright/test";
+import { businessDate } from "../../lib/analytics";
 
 test.describe("expenses", () => {
-    test("creates an expense from the top dialog button and shows it in the history", async ({ page }, testInfo) => {
-        const description = `Gasto e2e ${testInfo.project.name}`;
+  for (const beforeBusinessMidnight of [false, true]) {
+    test(beforeBusinessMidnight
+        ? "shows the saved expense when UTC and the business calendar are on different days"
+        : "creates an expense from the top dialog button and shows it in the history", async ({ page }, testInfo) => {
+        if (beforeBusinessMidnight) {
+            // At 05:00 UTC, Mexico City is still on the preceding calendar day.
+            await page.clock.setFixedTime(new Date(`${businessDate()}T05:00:00.000Z`));
+        }
+        const description = `Gasto e2e ${testInfo.project.name}${beforeBusinessMidnight ? " UTC boundary" : ""}`;
         await page.goto("/expenses");
 
         await page.getByRole("button", { name: "Nuevo gasto" }).click();
@@ -22,6 +30,7 @@ test.describe("expenses", () => {
         await expect(page.getByText(description).first()).toBeVisible();
         await expect(page.getByText("Insumos · Transferencia").first()).toBeVisible();
     });
+  }
 
     test("keeps the dialog open showing validation errors on empty submit", async ({ page }) => {
         await page.goto("/expenses");

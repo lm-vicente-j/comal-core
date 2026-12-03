@@ -1,7 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useStore } from '@/lib/store';
+import { useState } from 'react';
 import { canAccessDashboardRoute, type RolePermissions } from '@/lib/permissions';
 
 import {
@@ -101,10 +101,17 @@ const MODULES: NavModule[] = [
 
 import { Button } from '../ui/button';
 
-export default function Sidebar({ userRole, permissions }: { userRole: string; permissions?: RolePermissions }) {
+type SidebarProps = { userRole: string; permissions?: RolePermissions };
+
+export default function Sidebar(props: SidebarProps) {
   const pathname = usePathname();
-  const subMenu = useStore((state) => state.subMenu);
-  const setSubMenu = useStore((state) => state.setSubMenu);
+  // Navigation resets browsing to the active route, including the server render.
+  return <SidebarMenu key={pathname} pathname={pathname} {...props} />;
+}
+
+function SidebarMenu({ pathname, userRole, permissions }: SidebarProps & { pathname: string }) {
+  // null follows the route; an empty string explicitly opens the main menu.
+  const [subMenu, setSubMenu] = useState<string | null>(null);
 
   const canSee = (item: { href: string | null; sub?: SubModule[] }): boolean => {
     if (item.href) return canAccessDashboardRoute(userRole, item.href, permissions);
@@ -112,7 +119,9 @@ export default function Sidebar({ userRole, permissions }: { userRole: string; p
   };
 
   const allowedModules = MODULES.filter(canSee);
-  const activeParent = allowedModules.find(m => m.name === subMenu);
+  const activeParent = subMenu === null
+    ? allowedModules.find(m => m.sub?.some(item => item.href === pathname))
+    : allowedModules.find(m => m.name === subMenu);
 
   return (
     // Desktop-only vertical sidebar. On mobile the bottom nav (MobileNav) is used instead.

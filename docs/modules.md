@@ -41,6 +41,13 @@ includes **Switch operator / sign out** for every role. The switch clears the
 previous operator's local session data. Mobile users only see links their
 current role can access.
 
+The desktop sidebar selects the module containing the current route from the
+first render. Browsing another group does not navigate; reloading returns to
+the active page's module. Group browsing uses component state keyed by pathname.
+See the
+[navigation validation](testing.md#desktop-navigation-and-fixture-validation-2026-12-03)
+for coverage, commands and verified results.
+
 Below `lg`, all paginated modules keep their pagination bar fixed above the
 bottom navigation while records scroll. The bar is hidden for empty or
 single-page lists. Employee and recipe-supply pickers keep pagination inside
@@ -322,9 +329,10 @@ cross-jornada debt collection, response loss, independent terminals, revoked
 permissions, catalog deactivation and inventory restoration. Their 320×480 and
 1280×800 viewports are explicit loops in the desktop project.
 
-Four cash/POS defects have documented expected-failure coverage. Two mobile
-layout regressions remain ordinary blocking tests: the POS table-chip row exceeds
-its short-screen wrapper and an unbroken operator name overflows the Jornada
-user menu. See [Testing](testing.md#issue-60-validation-2026-11-26) for scope,
-reproduction and results. Captures and traces are CI artifacts under
+Four cash/POS defects have documented expected-failure coverage. Mobile layout
+checks require the POS chip row to fit its short-screen wrapper and compact
+operator labels to fit the Jornada user menu. The focused desktop/mobile
+validation passed 29 cases; product and navigation follow-up passed 10. See
+[Testing](testing.md#desktop-navigation-and-fixture-validation-2026-12-03) for
+coverage and verified results. Captures and traces are CI artifacts under
 `ci_results/`; they are not committed documentation assets.

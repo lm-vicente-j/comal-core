@@ -22,6 +22,17 @@ beforeEach(async () => {
 });
 
 describe("first-owner bootstrap security", () => {
+    it("restores bootstrap eligibility after resetting a fixture with business settings", async () => {
+        await prisma.setting.upsert({
+            where: { key: "RECEIPT_FOOTER" },
+            create: { key: "RECEIPT_FOOTER", value: "Previous fixture" },
+            update: { value: "Previous fixture" },
+        });
+        await resetDb();
+        await prisma.installationState.update({ where: { id: 1 }, data: { initializedAt: null } });
+        expect(await getSetupStatus()).toEqual({ available: true });
+    });
+
     it("creates one active owner, hashes the password, and permanently closes setup", async () => {
         expect(await getSetupStatus()).toEqual({ available: true });
         expect(await createInitialOwner(owner())).toMatchObject({ success: true });
