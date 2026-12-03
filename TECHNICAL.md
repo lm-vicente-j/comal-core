@@ -23,10 +23,9 @@ Use [Architecture](ARCHITECTURE.md) to find the relevant code,
 8. Run the relevant [checks](docs/testing.md) and update the affected
    documentation and changelog.
 
-Write documentation, code comments and commit messages in English. Preserve
-Spanish interface labels when quoting the application. Use focused commits
-with the `module(type): Concise description.` format, and keep package and
-lockfile versions synchronized when the application version changes.
+Use focused commits with the `module(type): Concise description.` format, and
+keep package and lockfile versions synchronized when the application version
+changes.
 
 ## Action contracts
 
@@ -221,6 +220,7 @@ which is excluded from lint and TypeScript discovery and uploaded by CI.
 | Environment, scripts, seed or onboarding | `README.md`, `docs/getting-started.md` |
 | Test runner or platform requirements | `docs/testing.md` |
 | Build or deployment | `docs/deploy.md` |
+| Pull request workflow, versioning or release process | `CONTRIBUTING.md` |
 | Notable change | `CHANGELOG.md` under `Unreleased` |
 
 Describe action checks separately from UI controls. Link to the source and
@@ -232,5 +232,7 @@ changes. Build applies migrations to the selected database.
 
 The changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Keep dated checkpoints and commit links intact, with the newest entries first.
-There are no release tags. The version in `package.json` does not establish a
-published release or release date.
+No release tags have been published yet; the pre-release version in `package.json`
+does not establish a published release or release date. Starting with `1.0.0`,
+follow the Semantic Versioning and release checklist in
+[CONTRIBUTING.md](CONTRIBUTING.md#versioning-and-releases).

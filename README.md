@@ -64,8 +64,10 @@
 ## Project status
 
 > **Comal Core is open-source software.**
-> [package.json](package.json) records its current version. No release tags have
-> been published.
+> [package.json](package.json) records the current pre-release version.
+> No release tags have been published yet. Starting with `1.0.0`, releases follow
+> [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) with `vX.Y.Z`
+> Git tags on `main`; see [Versioning and releases](CONTRIBUTING.md#versioning-and-releases).
 
 The browser must reach a running application server. The server needs PostgreSQL.
 Both services can run locally.
@@ -335,6 +337,7 @@ before building against a shared database.
 | Document | Purpose |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Components, data flow, transactions and runtime boundaries |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Pull requests, commit format, Semantic Versioning and release checklist |
 | [TECHNICAL.md](TECHNICAL.md) | Development conventions and documentation maintenance |
 | [CHANGELOG.md](CHANGELOG.md) | Curated changes following Keep a Changelog |
 | [docs/getting-started.md](docs/getting-started.md) | Environment, setup, demo seed and scripts |
@@ -353,13 +356,15 @@ before building against a shared database.
 ## Support and contributions
 
 Use [GitHub Issues](https://github.com/lm-vicente-j/comal-core/issues) to report a
-bug or discuss a proposed change. Include reproduction steps, expected and actual
+bug or propose a change. Include reproduction steps, expected and actual
 behavior, and relevant environment details. Remove credentials and customer data
 from logs and examples.
 
-For a contribution, follow [Technical notes](TECHNICAL.md), keep the change
-focused, and run the checks relevant to its behavior. Update the affected
-documentation when changing a rule, route, schema or action contract.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [Technical notes](TECHNICAL.md)
+before opening a pull request. Open focused pull requests against `main`, run
+the checks relevant to your change, and update affected documentation and
+[CHANGELOG.md](CHANGELOG.md) when changing behavior, routes, schemas, or action
+contracts.
 
 ## License
 
