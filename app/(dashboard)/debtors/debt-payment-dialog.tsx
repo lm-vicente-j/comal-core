@@ -2,7 +2,7 @@
 import { usePermission } from "@/components/auth/permission-provider";
 import { formatCents } from "@/lib/scaled-values";
 
-import { useId, useState, useEffect, type RefObject } from "react";
+import { useId, useState, useEffect, useRef, type RefObject } from "react";
 import { PaymentMethod } from "@/app/generated/prisma/enums";
 import { payAccount, getCustomerDebtAccounts, type DebtorListItem } from "@/lib/actions/debts";
 import type { Sale } from "@/lib/actions/sales";
@@ -59,6 +59,7 @@ export default function DebtPaymentDialog({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(PaymentMethod.CASH);
   const [cashReceived, setCashReceived] = useState("");
   const [settling, setSettling] = useState(false);
+  const settlingRef = useRef(false);
   const [error, setError] = useState("");
   const [jornadaRejected, setJornadaRejected] = useState(false);
   const [accounts, setAccounts] = useState<{ id: number; saleId: number; amount: number }[]>([]);
@@ -151,13 +152,15 @@ export default function DebtPaymentDialog({
   };
 
   const handlePayAccount = async () => {
-    if (settling || !canCollect || (paymentMethod === PaymentMethod.CASH && (changeCents === null || changeCents < BigInt(0)))) return false;
+    if (settlingRef.current || !canCollect || (paymentMethod === PaymentMethod.CASH && (changeCents === null || changeCents < BigInt(0)))) return false;
     if (paymentMethod === PaymentMethod.TRANSFER && !transferDialogOpen) return false;
     if (accounts.length === 0) {
       setError("No hay cuentas activas disponibles para cobrar.");
       return false;
     }
 
+    // React state alone does not block a second click in the same event turn.
+    settlingRef.current = true;
     setSettling(true);
     setError("");
     try {
@@ -181,6 +184,7 @@ export default function DebtPaymentDialog({
     } catch {
       setError("No se pudo registrar el cobro. Revisa la cuenta e inténtalo de nuevo.");
     } finally {
+      settlingRef.current = false;
       setSettling(false);
     }
     return false;

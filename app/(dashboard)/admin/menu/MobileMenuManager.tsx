@@ -131,7 +131,9 @@ export function MobileMenuManager() {
 
         setSaving(true);
         try {
-            const response = await trackAction(currentItem
+            // Keep the local invalidation inside the tracked action so queued
+            // SSE refreshes and this reload can settle together.
+            await trackAction((currentItem
                 ? saveProduct({
                     id: currentItem.id,
                     name: formData.name,
@@ -142,17 +144,17 @@ export function MobileMenuManager() {
                     name: formData.name,
                     price: (parseCents(formData.price) ?? 0),
                     recipes: sanitizedRecipes,
-                }));
-
-            if (response.success) {
-                productPage.invalidate();
-                setAlert({ message: "Guardado exitosamente.", type: 'success' });
-                clearCloseTimer();
-                closeTimerRef.current = setTimeout(() => { setAlert(null); setIsDialogOpen(false); resetForm(); }, 1500);
-            } else {
-                setAlert({ message: response.error || "Ocurrió un error.", type: 'error' });
-                if (response.fieldErrors) setErrors(response.fieldErrors);
-            }
+                })).then(response => {
+                if (response.success) {
+                    productPage.invalidate();
+                    setAlert({ message: "Guardado exitosamente.", type: 'success' });
+                    clearCloseTimer();
+                    closeTimerRef.current = setTimeout(() => { setAlert(null); setIsDialogOpen(false); resetForm(); }, 1500);
+                } else {
+                    setAlert({ message: response.error || "Ocurrió un error.", type: 'error' });
+                    if (response.fieldErrors) setErrors(response.fieldErrors);
+                }
+            }));
         } catch {
             setAlert({ message: "Error de conexión al guardar el producto.", type: 'error' });
         } finally {

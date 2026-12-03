@@ -241,6 +241,8 @@ test.describe("pos", () => {
 
     test("keeps the original transfer receipt after the ticket was closed elsewhere", { tag: "@desktop-only" }, async ({ page }) => {
         const pool = new Pool({ connectionString: E2E_DATABASE_URL });
+        const other = await page.context().newPage();
+        other.on("dialog", dialog => void dialog.dismiss());
         try {
             const [{ id: previousSaleId }] = (await pool.query<{ id: number }>(
                 "SELECT COALESCE(MAX(id), 0) AS id FROM sales",
@@ -254,20 +256,23 @@ test.describe("pos", () => {
             const confirm = transfer.getByRole("button", { name: "Confirmar transferencia recibida", exact: true });
             await expect(confirm).toBeEnabled();
 
-            const [{ id: saleId }] = (await pool.query<{ id: number }>(
-                "SELECT id FROM sales WHERE id > $1 AND status = 'UNPAID' ORDER BY id LIMIT 1",
+            const [{ source_type: source }] = (await pool.query<{ source_type: string }>(
+                "SELECT source_type FROM sales WHERE id > $1 AND status = 'UNPAID' ORDER BY id LIMIT 1",
                 [previousSaleId],
             )).rows;
-            await pool.query(
-                "UPDATE sales SET status = 'PAID', payment_method = 'CASH', source_type = 'VENTA_LIBRE' WHERE id = $1",
-                [saleId],
-            );
+            // A real checkout publishes the event that updates the first terminal.
+            await other.goto("/pos");
+            const ticketNumber = Number(source.replace("VL-", ""));
+            await other.getByRole("button", { name: new RegExp(`^#${ticketNumber}\\s*\\$25\\.00$`) }).click();
+            await chargeAccount(other, false, "$25.00");
+            await page.bringToFront();
             await expect(page.locator("tbody tr")).toHaveCount(0, { timeout: 20_000 });
             await expect(transfer).toContainText(/de Venta libre #\d+/);
             await expect(transfer).toContainText("$25.00");
             await confirm.click();
             await expect(transfer.getByRole("alert")).toContainText("La cuenta cambió");
         } finally {
+            await other.close();
             await pool.end();
         }
     });

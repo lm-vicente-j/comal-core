@@ -34,6 +34,7 @@ for (const viewport of viewports) {
                         const submit = operation === "debt" ? await startDebt(a)
                             : operation === "payment" ? await cashCollection(a, scenario) : a.getByRole("button", { name: new RegExp(scenario.productName) }).first();
                         let intercepted = false;
+                        let submissions = 0;
                         let finish!: () => void;
                         let reject!: (error: unknown) => void;
                         const injected = new Promise<void>((resolve, fail) => { finish = resolve; reject = fail; });
@@ -44,7 +45,9 @@ for (const viewport of viewports) {
                             const matches = operation === "sale" ? body.includes('"productID"') && body.includes('"UNPAID"')
                                 : operation === "debt" ? body.startsWith(`[${scenario.customer},`) && !body.includes('"CASH"')
                                     : body.startsWith(`[${scenario.customer},`) && body.includes('"CASH"');
-                            if (!actionRequest(request) || !matches || intercepted) return route.continue();
+                            if (!actionRequest(request) || !matches) return route.continue();
+                            submissions += 1;
+                            if (intercepted) return route.continue();
                             intercepted = true;
                             try {
                                 if (failure === "response-lost") await route.fetch();
@@ -64,6 +67,7 @@ for (const viewport of viewports) {
                             if (expectedCount) await expect.poll(async () => (await scenario.pool.query('SELECT status FROM sales WHERE "jornadaId"=$1', [scenario.jornada])).rows[0].status).toBe(expectedStatus);
                             // Recovery must release the in-flight controls before navigation.
                             await expect(submit).toBeEnabled();
+                            expect(submissions, "a double click must send only one mutation before an explicit retry").toBe(1);
                         } finally { await a.unrouteAll({ behavior: "wait" }); }
                         if (failure === "before-commit") {
                             await submit.click();

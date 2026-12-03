@@ -247,6 +247,13 @@ Browser specs cover login/access, cash and transfer confirmation, debt
 collection, CRUD, salary confirmation, stock/CRM filters, jornada closure and
 analytics exports. These files' existence does not certify a deployment.
 
+[`103-pos.adversarial.spec.ts`](../tests/e2e/103-pos.adversarial.spec.ts) asserts
+one mutation per double click before an explicit retry, including failed requests
+and lost responses. [`20-pos.spec.ts`](../tests/e2e/20-pos.spec.ts) closes a ticket
+from a second browser session to verify SSE updates and preservation of the open
+transfer receipt. [`60-savings.spec.ts`](../tests/e2e/60-savings.spec.ts) selects
+operation dialogs by name so goal-picker animations do not make them ambiguous.
+
 [`89-cash-count.spec.ts`](../tests/e2e/89-cash-count.spec.ts) exercises a
 denomination-based interim count, receipt visibility, and the database rejection
 of cash count updates and deletes. [`90-jornada.spec.ts`](../tests/e2e/90-jornada.spec.ts)

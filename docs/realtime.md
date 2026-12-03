@@ -183,6 +183,9 @@ per visible dashboard tab using `fetch("/api/events")` + `ReadableStream` +
   [`hasPendingActions()`](../lib/action-tracker.ts) is `true`. Once all wrapped
   mutations finish, [`subscribeActionsIdle`](../lib/action-tracker.ts) drains
   queued refreshes immediately.
+- **Product-save completion:** The tracked promise includes the success handler
+  and explicit list invalidation, coordinating the local reload with queued SSE
+  notifications before the resolved page is applied.
 - **Initial snapshot catch-up:** The first `ready` schedules one full resync,
   covering writes between rendering the initial data and subscribing to SSE.
 - **Frame integrity:** Only blank-line-terminated SSE frames advance the

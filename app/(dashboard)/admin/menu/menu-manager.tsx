@@ -436,23 +436,24 @@ export function MenuManager() {
 
             setSaving(true);
             try {
-                const response = await trackAction(saveProduct({
+                await trackAction(saveProduct({
                     id: currentItem.id,
                     price: (parseCents(formData.price) ?? 0),
                     name: formData.name,
                     recipes: recipesChanged ? sanitizedRecipes : undefined
-                }));
-                if (response.success) {
-                    productPage.invalidate();
-                    resetForm(false);
-                    setAlert({ message: "Producto actualizado exitosamente.", type: 'success' });
-                    setTimeout(() => setAlert(null), 4000);
-                } else {
-                    setAlert({ message: response.error || "Ocurrió un error.", type: 'error' });
-                    if (response.fieldErrors) {
-                        setErrors(response.fieldErrors);
+                }).then(response => {
+                    if (response.success) {
+                        productPage.invalidate();
+                        resetForm(false);
+                        setAlert({ message: "Producto actualizado exitosamente.", type: 'success' });
+                        setTimeout(() => setAlert(null), 4000);
+                    } else {
+                        setAlert({ message: response.error || "Ocurrió un error.", type: 'error' });
+                        if (response.fieldErrors) {
+                            setErrors(response.fieldErrors);
+                        }
                     }
-                }
+                }));
             } catch {
                 setAlert({ message: "Error de conexión al guardar el producto.", type: 'error' });
             } finally {
@@ -468,22 +469,23 @@ export function MenuManager() {
 
             setSaving(true);
             try {
-                const response = await trackAction(saveProduct({
+                await trackAction(saveProduct({
                     name: formData.name,
                     price: (parseCents(formData.price) ?? 0),
                     recipes: sanitizedRecipes
-                }));
-                if (response.success) {
-                    productPage.invalidate();
-                    resetForm(false);
-                    setAlert({ message: "Producto agregado exitosamente.", type: 'success' });
-                    setTimeout(() => setAlert(null), 4000);
-                } else {
-                    setAlert({ message: response.error || "Ocurrió un error.", type: 'error' });
-                    if (response.fieldErrors) {
-                        setErrors(response.fieldErrors);
+                }).then(response => {
+                    if (response.success) {
+                        productPage.invalidate();
+                        resetForm(false);
+                        setAlert({ message: "Producto agregado exitosamente.", type: 'success' });
+                        setTimeout(() => setAlert(null), 4000);
+                    } else {
+                        setAlert({ message: response.error || "Ocurrió un error.", type: 'error' });
+                        if (response.fieldErrors) {
+                            setErrors(response.fieldErrors);
+                        }
                     }
-                }
+                }));
             } catch {
                 setAlert({ message: "Error de conexión al guardar el producto.", type: 'error' });
             } finally {

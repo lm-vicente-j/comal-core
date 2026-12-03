@@ -11,7 +11,7 @@ function summary(page: Page, label: string) {
     return page.locator('[data-slot="card"]').filter({ has: page.getByText(label, { exact: true }) });
 }
 async function confirm(page: Page, amount: string, note?: string) {
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: /^(Apartar dinero|Asignar a una meta|Usar ahorro|Devolver a caja)$/ });
     await dialog.getByLabel("Monto", { exact: true }).fill(amount);
     if (note) await dialog.getByLabel("¿Para qué usarás el ahorro?").fill(note);
     await dialog.getByRole("button", { name: "Confirmar movimiento", exact: true }).click();

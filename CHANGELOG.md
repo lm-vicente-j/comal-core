@@ -5,7 +5,7 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.11.0` does not establish
+The repository has no release tags. Package version `0.11.1` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
@@ -128,6 +128,13 @@ is defined.
 
 ### Fixed
 
+- Block same-turn duplicate debt-collection submissions while allowing explicit
+  retries after failed requests. Browser checks assert one mutation per double click.
+- Include product-save success handlers and list invalidation in tracked actions
+  so local reloads and queued SSE refreshes combine before page clamping.
+- Exercise cross-terminal transfer receipt updates through browser checkout and
+  identify savings operation dialogs by name during goal-picker animations.
+
 - Preserve missed updates across the initial SSE connection, interrupted replay,
   incomplete frames and browser Back/Forward cache restoration (#72).
 - Queue events during permission reloads, close streams if the reload fails,
@@ -191,6 +198,8 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.11.1` for browser regression and payment recovery fixes.
 
 - Set the package version to `0.11.0` for server-driven synchronization (#72).
 - Use HTTP Server Actions and RSC for data operations, with authenticated SSE

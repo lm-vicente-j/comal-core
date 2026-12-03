@@ -94,7 +94,9 @@ The hook retains valid rows during background refresh and shows loading or
 error states for navigation and failed requests. Mutation success handlers
 must call `refresh()` explicitly; `router.refresh()` alone does not invalidate
 client-owned list data. Paginated reads and product saves use `trackAction()`
-so realtime refreshes wait for pending actions. The explicit reload resolves
+so realtime refreshes wait for pending actions. Product saves include their
+success handler and list invalidation in the tracked promise, allowing the
+local reload and queued notifications to combine. The explicit reload resolves
 the page, then topic-driven refresh continues on that page. See
 [Operational synchronization and SSE](realtime.md).
 
