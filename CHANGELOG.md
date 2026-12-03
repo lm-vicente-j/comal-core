@@ -5,13 +5,15 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.11.3` does not establish
+The repository has no release tags. Package version `0.11.4` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Contribution, Semantic Versioning 2.0.0, and release guide in `CONTRIBUTING.md`.
 
 - Three-terminal browser coverage for immediate SSE updates to open desktop cash
   and mobile transfer debt confirmations, invalidated received amounts, remote
@@ -219,6 +221,9 @@ is defined.
 
 ### Changed
 
+- Set the package version to `0.11.4` for contribution guidelines and release policy.
+- Update `README.md` and `TECHNICAL.md` to document the contribution guide and release policy.
+
 - Set the package version to `0.11.3` for shared CLABE access, recount permissions
   and live cash-count and debt confirmation updates.
 - Set the package version to `0.11.2` for dashboard scroll containment and
@@ -281,7 +286,7 @@ is defined.
   comments and a documented installation-test database variable.
 
 - Restrict CI checks to `lm-vicente-j/comal-core` for pushes to `main`, PRs
-  targeting `main`, and manual runs from `main`; skip checks in mirrors.
+  targeting `main`, and manual runs from `main`.
 - Bump the package and lockfile version to `0.7.3`.
 - Organize tests into unit, integration, property, fuzz, adversarial, E2E and
   benchmark folders with shared fixtures in `tests/helpers/`.
