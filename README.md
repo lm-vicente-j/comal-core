@@ -63,11 +63,9 @@
 
 ## Project status
 
-> **Comal Core is open-source software.**
-> [package.json](package.json) records the current pre-release version.
-> No release tags have been published yet. Starting with `1.0.0`, releases follow
-> [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) with `vX.Y.Z`
-> Git tags on `main`; see [Versioning and releases](CONTRIBUTING.md#versioning-and-releases).
+> **Comal Core 1.0.0 is the first stable open-source release.**
+> Licensed under Apache 2.0.
+> See the [Changelog](CHANGELOG.md) for release history.
 
 The browser must reach a running application server. The server needs PostgreSQL.
 Both services can run locally.

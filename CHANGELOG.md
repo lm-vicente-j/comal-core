@@ -3,13 +3,9 @@
 This file records notable Comal Core changes using
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-Dated entries are development checkpoints reconstructed from commit dates.
-They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.11.4` does not establish
-a release date. Record new work under Unreleased until a release or checkpoint
-is defined.
-
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-03
 
 ### Added
 
@@ -616,7 +612,8 @@ is defined.
 
 - Initial application generated from Create Next App.
 
-[Unreleased]: https://github.com/lm-vicente-j/comal-core/compare/37173f0...HEAD
+[Unreleased]: https://github.com/lm-vicente-j/comal-core/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/lm-vicente-j/comal-core/compare/37173f0...v1.0.0
 [2026-10-01]: https://github.com/lm-vicente-j/comal-core/compare/33cdbce...37173f0
 [2026-09-30]: https://github.com/lm-vicente-j/comal-core/compare/d7b19c2...33cdbce
 [2026-09-14]: https://github.com/lm-vicente-j/comal-core/compare/8703fbc...d7b19c2
