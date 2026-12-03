@@ -2,6 +2,7 @@
 
 import prisma from "../prisma"
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import { Customer, CustomerSchema } from "./schemas";
 import { actionFail, actionOk, type ActionResult } from "../action-result";
 import { auth } from "../auth";
@@ -155,6 +156,7 @@ export async function saveCustomer(data: Partial<Customer>): Promise<ActionResul
 
         revalidatePath("/admin/crm");
         revalidatePath("/pos");
+        publishChange(["customers"]);
         return actionOk();
 
     } catch {

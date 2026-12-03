@@ -3,6 +3,7 @@
 import { readNetSavingsCashOut } from "@/lib/savings-accounting";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import { SalarySchema } from "./schemas";
 import { auth } from "../auth";
 import { isAdmin } from "../permissions";
@@ -109,6 +110,7 @@ export async function saveSalaryPayment(data: {
     revalidatePath("/admin/roster");
     revalidatePath("/admin/jornada");
     revalidatePath("/(dashboard)", "layout");
+    publishChange(["payrolls", "jornada.cash", "analytics"]);
     return actionOk();
   } catch (error) {
     console.error(error);

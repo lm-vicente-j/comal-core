@@ -659,8 +659,9 @@ Authorized terminal names and types are stored by the server and changed only
 by the owner. Staff-browser access uses an owner-approved, ten-minute link
 request and an HttpOnly authorization cookie. Clearing cookies requires that
 browser to be approved again. The local `device-settings` label is only a display
-preference and grants no access. [Architecture](../ARCHITECTURE.md) describes
-browser persistence and refresh.
+preference and grants no access. [Architecture](../ARCHITECTURE.md) and
+[Operational synchronization and SSE](realtime.md) describe browser persistence
+and live synchronization.
 
 ## 12. Immutable cash counts and collections
 

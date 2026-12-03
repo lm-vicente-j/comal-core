@@ -112,7 +112,7 @@ export function InventoryManager() {
         measureUnit: ""
     });
 
-    const page = usePaginatedTable(state, getSupplyPage);
+    const page = usePaginatedTable(state, getSupplyPage, true, ["inventory"]);
 
     // eslint-disable-next-line react-hooks/incompatible-library -- The owning component explicitly opts out of compiler memoization above.
     const table = useReactTable({

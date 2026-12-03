@@ -19,7 +19,7 @@ export default function DebtorsManager({
 }: DebtorsManagerProps) {
   const router = useRouter();
   const state = usePaginationState();
-  const resource = usePaginatedResource(getAllDebtors, state.query, { onPageClamp: state.replacePage });
+  const resource = usePaginatedResource(getAllDebtors, state.query, { topics: ["debtors", "customers"], onPageClamp: state.replacePage });
   const refresh = resource.refresh;
   const data = resource.data ?? emptyPage(state.query.pageSize);
   const summary = initialSummary;

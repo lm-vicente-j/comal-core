@@ -119,7 +119,7 @@ export default function ReportsManager() {
         const fallback = defaultAnalyticsFilter();
         return getReport({ ...q, filters: { from: fields?.from ?? fallback.from, to: fields?.to ?? fallback.to, type: fields?.type ?? "sales" } });
     }, []);
-    const { data, error, isPending: pending, refresh } = usePaginatedResource(load, query, {onPageClamp: replacePage});
+    const { data, error, isPending: pending, refresh } = usePaginatedResource(load, query, { topics: ["analytics", "customers", "debtors"], onPageClamp: replacePage });
     const [busy, setBusy] = useState<ExportMode | null>(null);
     const [exportError, setExportError] = useState<string | null>(null);
     const [lastExport, setLastExport] = useState<ExportMode>("csv");

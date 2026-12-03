@@ -969,3 +969,32 @@ Local validation logs are under `ci_results/ci-repair-final/`; reproduction
 artifacts are under `ci_results/ci-repair-baseline/`. The follow-up JSON and HTML
 reports are `ci_results/e2e-results.json` and `ci_results/html/`. Generated
 artifacts remain ignored by Git.
+
+## Server-driven synchronization (#72, 2026-12-03)
+
+The SSE regressions cover authenticated connections, permission filtering,
+replay and refresh behavior. See the [SSE guide](realtime.md) for the protocol
+and deployment limits.
+
+| Suite | Coverage |
+| --- | --- |
+| `tests/unit/issue72-realtime-client.adversarial.test.ts` | Initial snapshot catch-up, browser Back/Forward cache restoration, incomplete frames, action deferral, idle connections, revocation and hidden-tab reconnects |
+| `tests/unit/issue72-realtime-broker.adversarial.test.ts` | Authorized replay, invalid and expired cursors, changes during setup, session revocation and pending or failed permission reloads |
+| `tests/unit/issue72-realtime-route.adversarial.test.ts` | Authentication, session expiry, keepalives without database reads, cleanup, authorization changes during setup, slow consumers and empty-header cursor fallback |
+| `tests/integration/issue72-realtime.test.ts` | Topic publication after persisted writes, no events after validation or commit failure, and shift status/cash notifications |
+| `tests/e2e/110-issue72-realtime.adversarial.spec.ts` | No data requests over 11 idle seconds, selective updates between terminals, customer creation and name/alias edits in desktop/mobile POS, and selected payroll employee updates |
+
+Validation passed 674 Vitest tests across 74 files, including 21 SSE unit
+regressions and three post-commit integration tests. Four browser scenarios
+passed in focused runs, with authentication setup also passing. The POS cases
+set widths of 1280 and 360 pixels within the desktop Playwright project; this
+is focused coverage, not a full browser-suite result. TypeScript, ESLint and
+`git diff --check` passed.
+
+With isolated test databases configured, run the focused checks:
+
+```bash
+npm test -- --project unit issue72-realtime
+npm test -- tests/integration/issue72-realtime.test.ts
+npm run test:e2e -- tests/e2e/110-issue72-realtime.adversarial.spec.ts --project desktop
+```

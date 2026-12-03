@@ -5,11 +5,17 @@ import { usePaginatedResource } from "./use-paginated-resource";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import type { PaginationOptions, PaginatedResult, PaginationError } from "@/lib/pagination";
 import type { ActionResult } from "@/lib/action-result";
+import type { RealtimeTopic } from "@/lib/realtime/topics";
 
 type State = ReturnType<typeof import("./use-pagination-state").usePaginationState>;
 
-export function usePaginatedTable<T>(state: State, load: (query: PaginationOptions) => Promise<ActionResult<PaginatedResult<T>, PaginationError>>, enabled = true) {
-    const resource = usePaginatedResource(load, state.query, { enabled, onPageClamp: state.replacePage });
+export function usePaginatedTable<T>(
+    state: State,
+    load: (query: PaginationOptions) => Promise<ActionResult<PaginatedResult<T>, PaginationError>>,
+    enabled = true,
+    topics?: readonly RealtimeTopic[],
+) {
+    const resource = usePaginatedResource(load, state.query, { enabled, topics, onPageClamp: state.replacePage });
     const data = resource.data;
     const pagination = { pageIndex: (data?.page ?? state.query.page ?? 1) - 1, pageSize: data?.pageSize ?? state.query.pageSize ?? DEFAULT_PAGE_SIZE };
     return {

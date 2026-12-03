@@ -2,6 +2,7 @@
 import { z } from "zod";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import { auth } from "../auth";
 import { actionFail, actionOk, type ActionResult } from "../action-result";
 import { decodeReceiptPngRaster } from "../printing/logo-server";
@@ -251,6 +252,7 @@ export async function saveSettings(
 
     revalidatePath("/admin/settings");
     revalidatePath("/pos");
+    publishChange(["settings"]);
     return actionOk();
   } catch (e) {
     console.error(e);

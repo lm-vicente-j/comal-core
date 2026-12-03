@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { saveExpense, getExpenses } from "@/lib/actions/expenses";
 import { hasOpenJornada } from "@/lib/actions/jornada";
-import { usePolling } from "@/lib/use-polling";
+import { useRealtimeTopics } from "@/lib/realtime/client";
 import { businessDate } from "@/lib/analytics";
 
 
@@ -43,7 +43,7 @@ function formatExpenseDate(value: Date | string | null | undefined): string {
 
 export default function ExpensesManager({ canCreate }: { canCreate: boolean }) {
     const pagination = usePaginationState({});
-    const { data, error, isPending, refresh } = usePaginatedResource(getExpenses, pagination.query, { onPageClamp: pagination.replacePage });
+    const { data, error, isPending, refresh } = usePaginatedResource(getExpenses, pagination.query, { topics: ["expenses"], onPageClamp: pagination.replacePage });
     const expenses = data?.items ?? [];
     const total = data?.summary.totalAmount ?? 0;
     const [loading, setLoading] = useState(false);
@@ -70,7 +70,7 @@ export default function ExpensesManager({ canCreate }: { canCreate: boolean }) {
     };
 
     useEffect(() => { void refreshJornada(); }, []);
-    usePolling(() => { void refreshJornada(); });
+    useRealtimeTopics(["jornada.status"], () => { void refreshJornada(); });
 
     const resetForm = () => {
         setAmount("");

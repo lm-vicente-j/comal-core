@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { readNetSavingsCashOut } from "@/lib/savings-accounting";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
+import type { RealtimeTopic } from "@/lib/realtime/topics";
 import { auth } from "../auth";
 import { isAdmin } from "../permissions";
 import { canCurrentUser } from "../server-permissions";
@@ -591,6 +593,13 @@ export async function createSale(
         revalidatePath("/admin/menu");
         revalidatePath("/admin/jornada");
         if (customerID > 0) revalidatePath("/admin/crm");
+
+        const topics: RealtimeTopic[] = ["sales", "inventory"];
+        if (status === "DEBT") topics.push("debtors");
+        if (status === "PAID") topics.push("jornada.cash");
+        if (status === "PAID" || status === "DEBT") topics.push("analytics");
+        if (customerID > 0) topics.push("customers");
+        publishChange(topics);
     }
 
     return transactionResult;
@@ -837,6 +846,7 @@ export async function closeAccountAction(
             revalidatePath("/pos");
             revalidatePath("/admin/jornada");
             revalidatePath("/(dashboard)", "layout");
+            publishChange(["sales", "jornada.cash", "analytics"]);
         }
         return txResult;
     } catch (e) {
@@ -1104,6 +1114,11 @@ export async function cancelSaleAction(saleId: number): Promise<ActionResult> {
         revalidatePath("/admin/menu");
         revalidatePath("/admin/jornada");
         if (txOutcome.customerID != null) revalidatePath("/admin/crm");
+
+        const topics: RealtimeTopic[] = ["sales", "inventory"];
+        if (txOutcome.revalidateDebtors) topics.push("debtors", "analytics");
+        if (txOutcome.customerID != null) topics.push("customers");
+        publishChange(topics);
     }
 
     return txOutcome.result;
@@ -1351,6 +1366,11 @@ export async function updateSaleQuantity(saleId: number, quantity: number, produ
         revalidatePath("/admin/menu");
         revalidatePath("/admin/jornada");
         if (txOutcome.customerID != null) revalidatePath("/admin/crm");
+
+        const topics: RealtimeTopic[] = ["sales", "inventory"];
+        if (txOutcome.revalidateDebtors) topics.push("debtors", "analytics");
+        if (txOutcome.customerID != null) topics.push("customers");
+        publishChange(topics);
     }
 
     return txOutcome.result;

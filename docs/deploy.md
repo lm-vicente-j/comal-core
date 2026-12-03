@@ -133,6 +133,18 @@ server {
     server_name pos.example.com;
     ssl_certificate /etc/letsencrypt/live/pos.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/pos.example.com/privkey.pem;
+    location = /api/events {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        proxy_set_header Host pos.example.com;
+        proxy_set_header X-Forwarded-Host pos.example.com;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host pos.example.com;
@@ -233,8 +245,18 @@ deadline and PostgreSQL statement timeout, enforced even when the database URL
 sets timeout parameters. These limits bound diagnostic requests when the database
 stops responding. Size connection capacity for all running instances.
 
-Visible terminals check for shared changes every 10 seconds.
-They use polling rather than WebSockets.
+Visible terminals synchronize operational changes over an authenticated SSE
+stream (`GET /api/events`). Writes and data reads use HTTP Server Actions and
+RSC requests. Established idle dashboard connections do not query the database
+periodically; keepalive comments are sent every 25 seconds.
+
+Run writes and SSE connections in the same long-running Node.js process.
+Notifications and revocations are process-local; separate application workers
+or serverless instances do not share them. A resync after reconnecting to a
+different process does not provide live delivery between processes. See
+[Operational synchronization and SSE](realtime.md) for connection limits,
+reconnect behavior and proxy requirements.
+
 CLABE, cash-count tolerance, receipt metadata/logo, LAN printer configuration and
 authorized terminal names/types are stored in the database. Optional local display
 labels, receipt print modes and paper-width overrides stay in each browser.

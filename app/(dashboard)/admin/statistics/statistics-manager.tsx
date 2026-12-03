@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AnalyticsPeriodFilter } from "@/components/analytics-period-filter";
 import { DataPagination, PaginationErrorState, usePaginationState, usePaginatedResource, preparePaginationNavigation } from "@/components/pagination";
 import { getStatistics, getReport } from "@/lib/actions/analytics";
-import { getAutoRefreshTick, subscribeAutoRefresh } from "@/components/layout/auto-refresh";
+import { useTopicRevision } from "@/lib/realtime/client";
 import type { PaginationOptions } from "@/lib/pagination";
 import {
     businessDateTimeLabel, calendarDateLabel, money, defaultAnalyticsFilter,
@@ -26,7 +26,7 @@ export default function StatisticsManager() {
     const filter = {from: fields?.from ?? defaults.from, to: fields?.to ?? defaults.to};
     const [loaded, setLoaded] = useState<{key:string; requestKey:string; result: AnalyticsResult<StatisticsData>} | null>(null);
     const [retry, setRetry] = useState(0);
-    const tick = useSyncExternalStore(subscribeAutoRefresh, getAutoRefreshTick, getAutoRefreshTick);
+    const tick = useTopicRevision(["analytics"]);
     const filterKey = JSON.stringify([filter.from, filter.to]);
     const requestKey = JSON.stringify([filterKey, retry, tick]);
     const result = loaded?.key === filterKey ? loaded.result : null;
@@ -41,7 +41,7 @@ export default function StatisticsManager() {
         const fallback = defaultAnalyticsFilter();
         return getReport({...q, filters:{from:filters?.from ?? fallback.from, to:filters?.to ?? fallback.to, type:"customers"}});
     }, []);
-    const customers = usePaginatedResource(load, query, {onPageClamp:replacePage});
+    const customers = usePaginatedResource(load, query, { topics: ["analytics", "customers"], onPageClamp: replacePage });
     const reportLink = (type: string) => () => preparePaginationNavigation("/admin/reports", {page:1, pageSize:10, filters:{...filter, type}});
     return (
         <div className="space-y-6">

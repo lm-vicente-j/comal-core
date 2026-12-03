@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { actionFail, actionOk, type ActionResult } from "@/lib/action-result";
 import { CAPABILITIES, DEFAULT_ROLE_PERMISSIONS, isConfigurable, type Capability, type RolePermissions } from "@/lib/permissions";
 import { isUserRole, type UserRole } from "@/lib/auth-types";
+import { notifyRolePermissionsChanged } from "@/lib/realtime/broker";
 
 async function ownerId(): Promise<number | null> {
   const session = await auth();
@@ -58,6 +59,7 @@ export async function saveRolePermissions(role: UserRole, updates: Partial<Recor
         data: { actorId, action: "ROLE_PERMISSIONS_UPDATED", subjectId: role, metadata: { updates } },
       });
     });
+    await notifyRolePermissionsChanged(role);
     return actionOk();
   } catch {
     return actionFail("Could not save permissions");

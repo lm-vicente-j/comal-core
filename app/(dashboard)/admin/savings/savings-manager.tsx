@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Plus, Target, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { DataPagination, PaginationErrorState, usePaginationState, usePaginatedR
 import { cancelGoal, getGoalsWithProgress, getRecentMovements, getSavingsOverview, performSavingsOperation, saveGoal, type SavingsOverview } from "@/lib/actions/savings";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { trackAction } from "@/lib/action-tracker";
-import { getAutoRefreshTick, subscribeAutoRefresh } from "@/components/layout/auto-refresh";
+import { useRealtimeTopics } from "@/lib/realtime/client";
 import { createRequestId } from "@/lib/client-request-id";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -60,22 +60,18 @@ export default function SavingsManager({ overview: initialOverview }: { overview
             if (request === overviewRequest.current) setOverviewError("No se pudieron actualizar los saldos de ahorro.");
         }
     }, []);
-    const tick = useSyncExternalStore(subscribeAutoRefresh, getAutoRefreshTick, getAutoRefreshTick);
-    const lastOverviewTick = useRef(tick);
-    useEffect(() => {
-        if (lastOverviewTick.current === tick) return;
-        lastOverviewTick.current = tick;
+    useRealtimeTopics(["savings", "jornada.status", "jornada.cash"], () => {
         void refreshOverview();
-    }, [tick, refreshOverview]);
+    });
     const pagination = usePaginationState({ defaultTab: "goals" });
     const tab = pagination.tab === "movements" || pagination.tab === "pool" ? "movements" : "goals";
-    const goals = usePaginatedResource(loadGoals, { ...pagination.query, filters: { status: "open" } }, { enabled: tab === "goals", onPageClamp: pagination.replacePage });
-    const movements = usePaginatedResource(loadMovements, pagination.query, { enabled: tab === "movements", onPageClamp: pagination.replacePage });
+    const goals = usePaginatedResource(loadGoals, { ...pagination.query, filters: { status: "open" } }, { enabled: tab === "goals", topics: ["savings"], onPageClamp: pagination.replacePage });
+    const movements = usePaginatedResource(loadMovements, pagination.query, { enabled: tab === "movements", topics: ["savings"], onPageClamp: pagination.replacePage });
     const savings = { ...overview, goals: goals.data?.items ?? [] };
     const [draft, setDraft] = useState<Draft | null>(null);
     const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
     const selectedGoalId = draft && draft.destination !== AVAILABLE && draft.destination !== "" ? Number(draft.destination) : undefined;
-    const selectedGoalResource = usePaginatedResource(loadGoals, { page: 1, pageSize: 1, filters: { status: "all", goalId: selectedGoalId } }, { enabled: selectedGoalId !== undefined });
+    const selectedGoalResource = usePaginatedResource(loadGoals, { page: 1, pageSize: 1, filters: { status: "all", goalId: selectedGoalId } }, { enabled: selectedGoalId !== undefined, topics: ["savings"] });
     const liveGoal = selectedGoalResource.data?.items.find(goal => goal.id === selectedGoalId);
     const sourcePending = selectedGoalId !== undefined && selectedGoalResource.isPending;
     const sourceError = selectedGoalId !== undefined && selectedGoalResource.error;
@@ -357,7 +353,7 @@ function GoalPicker({ selected, available, value, disabled, onSelect }: {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [search, setSearch] = useState("");
-    const resource = usePaginatedResource(loadGoals, { page, pageSize, search, filters: { status: "open" } }, { enabled: open, onPageClamp: setPage });
+    const resource = usePaginatedResource(loadGoals, { page, pageSize, search, filters: { status: "open" } }, { enabled: open, topics: ["savings"], onPageClamp: setPage });
     return <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild><Button id="savings-destination" type="button" role="combobox" aria-label="Seleccionar ahorro" aria-expanded={open} variant="outline" className="w-full justify-start overflow-hidden" disabled={disabled}><span className="truncate">{value === AVAILABLE ? "Ahorro disponible" : selected?.name ?? "Selecciona una meta"}</span></Button></PopoverTrigger>
         <PopoverContent className="flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden p-0" align="start">

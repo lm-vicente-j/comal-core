@@ -55,7 +55,7 @@ import { ChevronsUpDown } from "lucide-react";
 
 import { getSalaryHistory, getUserPayrollInfo, getPayrollUsersPage, saveSalaryPayment } from "@/lib/actions/payrolls";
 import { hasOpenJornada } from "@/lib/actions/jornada";
-import { usePolling } from "@/lib/use-polling";
+import { useRealtimeTopics, useTopicRevision } from "@/lib/realtime/client";
 
 
 
@@ -68,13 +68,14 @@ export default function RosterPage() {
   const [pickerPage, setPickerPage] = useState(1);
   const [userQuery, setUserQuery] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
-  const picker = usePaginatedResource(getPayrollUsersPage, { page: pickerPage, pageSize: 10, search: userQuery }, { enabled: pickerOpen, onPageClamp: setPickerPage });
+  const picker = usePaginatedResource(getPayrollUsersPage, { page: pickerPage, pageSize: 10, search: userQuery }, { enabled: pickerOpen, topics: ["users"], onPageClamp: setPickerPage });
   const users = picker.data?.items ?? [];
   const [loadedUser, setLoadedUser] = useState<RosterUser | null>(null);
   const pagination = usePaginationState({ filterKeys: ["userId"] });
   const userId = Number(pagination.query.filters?.userId) || 0;
+  const userRevision = useTopicRevision(["users"], !!userId);
   const selectedUser = loadedUser?.id === userId ? loadedUser : null;
-  const { data, error, isPending, refresh } = usePaginatedResource(getSalaryHistory, pagination.query, { enabled: !!userId, onPageClamp: pagination.replacePage });
+  const { data, error, isPending, refresh } = usePaginatedResource(getSalaryHistory, pagination.query, { enabled: !!userId, topics: ["payrolls"], onPageClamp: pagination.replacePage });
   const history = data?.items ?? [];
 
   // Form states
@@ -105,11 +106,11 @@ export default function RosterPage() {
   useEffect(() => {
     let cancelled = false;
     if (!userId) return;
-    getUserPayrollInfo(userId).then(user => { if (!cancelled && user) setLoadedUser(user); });
+    getUserPayrollInfo(userId).then(user => { if (!cancelled) setLoadedUser(user ?? null); });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, userRevision]);
 
-  usePolling(() => { hasOpenJornada().then(setJornadaOpen); });
+  useRealtimeTopics(["jornada.status"], () => { void hasOpenJornada().then(setJornadaOpen); });
 
   const handlePayment = (type: "ADELANTO" | "BONO" | "SUELDO") => {
     setErrors({});

@@ -21,7 +21,7 @@ required migrations fixed.
 ```mermaid
 flowchart TB
     subgraph CLIENT["Client"]
-        B["Desktop or mobile browser<br/>UI, forms and polling"]
+        B["Desktop or mobile browser<br/>UI, forms, HTTP actions and SSE listener"]
     end
     subgraph SERVER["Node.js application server"]
         E["scripts/server.mjs<br/>Load environment; create server; prepare Next.js; listen"]
@@ -29,12 +29,13 @@ flowchart TB
         I --> N["Next.js normalization and routing"]
         N --> P["proxy.ts<br/>Origin, readiness, session and route permissions"]
         N -->|"Excluded assets"| S["Static, image and icon handlers"]
-        P --> R["Server Components, Server Actions and Auth.js<br/>Independent readiness, authorization and input checks as required"]
+        P --> R["Server Components, Server Actions, Auth.js and /api/events SSE<br/>Independent readiness, authorization and input checks as required"]
         P -. "Data for readiness and session checks" .-> D["Prisma client and pg adapter"]
         R -. "Server-side reads and writes" .-> D
+        R -. "Post-commit invalidation topics" .-> B
     end
-    B -->|"HTTP navigation and action/auth requests"| I
-    R -->|"HTML, RSC data, JSON or redirect"| B
+    B -->|"HTTP writes/reads and GET /api/events SSE"| I
+    R -->|"HTML, RSC data, JSON, SSE or redirect"| B
     S -->|"Asset response"| B
     D <--> DB[("PostgreSQL")]
 ```
@@ -95,6 +96,8 @@ handlers through [`app/api/auth/[...nextauth]/route.ts`](app/api/auth/[...nextau
 | `lib/ticket-reservations.ts` | PostgreSQL-backed guest ticket reservations and advisory locks |
 | `lib/auth.ts`, `lib/auth-credentials.ts`, `lib/auth-lockout.ts`, `app/auth.config.ts` | Credentials provider, role verification, login lockout, JWT and session callbacks |
 | `lib/permissions.ts`, `lib/server-permissions.ts`, `lib/auth-types.ts` | Route access, capability catalog, current server authorization and role types |
+| `app/api/events/route.ts`, `lib/realtime/` | Authenticated SSE operational sync endpoint, post-commit topic broker, permission matrix and client hooks |
+| `lib/action-tracker.ts` | Client counter of pending Server Actions (`trackAction`, `subscribeActionsIdle`) |
 | `lib/prisma.ts` | Runtime client, connection pool and development singleton |
 | `lib/database-env.ts` | Runtime and migration URL selection, including isolated Preview connections |
 | `lib/device-settings.ts`, `lib/store.ts` | Persisted browser UI state |
@@ -236,11 +239,22 @@ entries once committed or superseded by a newer server snapshot, and applies a
 `useOptimistic` shows pending removals and quantity changes. Editing stays
 disabled until pending additions complete and the server returns a real ID.
 
-`AutoRefresh` calls `router.refresh()` and notifies subscribed client lists every
-10 seconds while the tab is visible and when it becomes visible again. It skips
-both operations while promises wrapped by `trackAction` are pending.
-`usePolling` runs client callbacks at the same default interval and on tab
-return, without using that action counter.
+`AutoRefresh` maintains an authenticated `GET /api/events` SSE connection for
+each visible dashboard tab. Server Actions publish domain topics through the
+in-process broker after writes commit. The broker filters notifications using
+each subscriber's permissions; data reads and writes remain HTTP requests.
+
+The client combines events over 120 ms and defers refreshes while promises
+wrapped by `trackAction` are pending. Affected Server Components use
+`router.refresh()`; client lists and pickers subscribe through `useTopicRevision`
+or `useRealtimeTopics`. Connected idle dashboard tabs do not poll data.
+
+The first connection resynchronizes the rendered snapshot. Hidden tabs close
+their streams after ten seconds and catch up on return, including restoration
+from the browser's Back/Forward cache. Reconnects replay missed topics or request
+a full resync when the cursor is unavailable. Each stream has a 64 KiB output
+limit. See [Operational synchronization and SSE](docs/realtime.md) for the
+protocol, permission rules and single-process deployment limit.
 
 Paginated lists share `usePaginationState` and `usePaginatedResource`. The first
 stores route-local criteria in browser history and `sessionStorage`; the second
@@ -289,8 +303,9 @@ Customer receipts use a shared 58/80 mm browser preview/print template or direct
 ESC/POS over LAN TCP/9100 from the app server. Payment assigns a shared
 `receiptCollectionId` to the collected sales; `R-<receiptCollectionId>` identifies
 the receipt across reprints. A durable claim prevents repeated cash-drawer pulses.
-Browser reports can also be printed or saved as PDF. Refresh uses polling;
-there is no WebSocket service.
+Browser reports can also be printed or saved as PDF. Operational synchronization
+uses unidirectional SSE (`GET /api/events`), while writes and reads use
+conventional HTTP; there is no WebSocket service.
 
 ## Runtime and deployment
 

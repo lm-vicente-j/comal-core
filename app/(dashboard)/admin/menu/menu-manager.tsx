@@ -140,7 +140,7 @@ export function InputSupply({
     const [selectedFromList, setSelectedFromList] = useState<Extract<Awaited<ReturnType<typeof getSupplyPage>>, { success: true }>["data"]["items"][number] | null>(null);
     const [supplyPage, setSupplyPage] = useState(1);
     const [supplyPageSize, setSupplyPageSize] = useState(10);
-    const supplies = usePaginatedResource(getSupplyPage, { page: supplyPage, pageSize: supplyPageSize, search: value }, { enabled: visible, onPageClamp: setSupplyPage });
+    const supplies = usePaginatedResource(getSupplyPage, { page: supplyPage, pageSize: supplyPageSize, search: value }, { enabled: visible, topics: ["inventory"], onPageClamp: setSupplyPage });
     const visibleSupplies = supplies.data?.items ?? [];
 
     const handleAddSupply = () => {
@@ -299,7 +299,7 @@ export function MenuManager() {
         measureUnit: ""
     });
 
-    const productPage = usePaginatedTable(state, getProductPage);
+    const productPage = usePaginatedTable(state, getProductPage, true, ["products", "inventory"]);
 
     // eslint-disable-next-line react-hooks/incompatible-library -- The owning component explicitly opts out of compiler memoization above.
     const table = useReactTable({

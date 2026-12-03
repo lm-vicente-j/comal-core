@@ -47,11 +47,19 @@ parameters. See [Pagination](docs/pagination.md) for the consumer inventory,
 exceptions, limits and migration rules. Non-list analytics aggregates and full
 exports retain `AnalyticsResult<T>`.
 
-Writes generally call `revalidatePath`. `AutoRefresh` updates Server Components
-and notifies subscribed lists; `usePolling` runs separate client callbacks.
-`trackAction` pauses `AutoRefresh` ticks while wrapped promises are pending.
-After a mutation, call the affected list's `refresh()`; `router.refresh()` alone
-does not reload client-owned pages.
+Publish domain topics through `lib/realtime/broker.ts` only after a successful
+write or transaction commit. Failed validation and rolled-back transactions
+must emit no notification. Keep writes and data reads in HTTP Server Actions
+and RSC requests; SSE carries invalidation signals, not domain records.
+
+`AutoRefresh` refreshes Server Components when a topic affects the layout or
+active route. Give client lists and pickers explicit topics through
+`useTopicRevision` or `useRealtimeTopics`. Disabled pickers do not fetch in the
+background. Wrap action promises with `trackAction` when refreshes must wait for
+them; `subscribeActionsIdle` drains pending refreshes when the counter reaches
+zero. After a local mutation, call the affected list's `refresh()`;
+`router.refresh()` alone does not reload client-owned pages. See
+[Operational synchronization and SSE](docs/realtime.md).
 
 Convert Prisma `BigInt` cent and milliunit columns to safe integers with
 `lib/scaled-values.ts` and serialize dates before passing them to Client

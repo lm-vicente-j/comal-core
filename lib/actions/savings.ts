@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { isAdmin } from "@/lib/permissions";
 import { canCurrentUser } from "@/lib/server-permissions";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import { acquireExpenseLedgerLock, acquireSavingsPoolLock, lockOpenJornada } from "@/lib/ticket-reservations";
 import { actionFail, actionOk, type ActionResult } from "@/lib/action-result";
 import { createPaginationSchema, getPaginationMeta, getPaginationOffset, escapeListSearch, type PaginationOptions } from "@/lib/pagination";
@@ -184,7 +185,16 @@ async function executeSavingsOperation(operation: SavingsOperation, userId: numb
             await readSavingsBalance(tx);
             return actionOk();
         }, { maxWait: 10000, timeout: 30000 });
-        if (result.success) refreshSavings();
+        if (result.success) {
+            refreshSavings();
+            if (operation.type === "deposit" || operation.type === "return") {
+                publishChange(["savings", "jornada.cash"]);
+            } else if (operation.type === "spend") {
+                publishChange(["savings", "expenses", "analytics"], { actorId: userId });
+            } else {
+                publishChange(["savings"]);
+            }
+        }
         return result;
     } catch (error) {
         console.error("Savings operation failed", error);
@@ -347,6 +357,7 @@ export async function saveGoal(data: {
         }
 
         revalidatePath("/admin/savings");
+        publishChange(["savings"]);
         return actionOk();
     } catch {
         return actionFail("INTERNAL ERROR");
@@ -371,7 +382,10 @@ export async function cancelGoal(id: number): Promise<ActionResult> {
             await readSavingsBalance(tx);
             return actionOk();
         });
-        if (result.success) refreshSavings();
+        if (result.success) {
+            refreshSavings();
+            publishChange(["savings"]);
+        }
         return result;
     } catch { return actionFail("No se pudo cancelar la meta."); }
 }

@@ -51,7 +51,7 @@ export default function PosManager({ products, sales, customerList, jornadaOpen,
     const printerDeviceName = printer.deviceName;
 
     const [tableNumber, setTableNumber] = useState(0);
-    const [query, setQuery] = useState("");
+    const [selectedCustomerName, setQuery] = useState("");
     const [clientSelected, setClientSelected] = useState(false);
     // Walk-in ticket being served, 0 when none. Mutually exclusive with the
     // table and customer selections: a sale belongs to exactly one account.
@@ -59,6 +59,10 @@ export default function PosManager({ products, sales, customerList, jornadaOpen,
     const [creatingTicket, setCreatingTicket] = useState(false);
 
     const [currentCustomerID, setCurrentCustomerID] = useState(0);
+    const selectedCustomer = customerList.find(customer => customer.id === currentCustomerID);
+    const query = selectedCustomer
+        ? `${selectedCustomer.customerName || "NONAME"}${selectedCustomer.alias ? ` (${selectedCustomer.alias})` : ""}`
+        : selectedCustomerName;
     const [dialogOpen, setDialogOpen] = useState(false);
 
     // Optimistic overlay for quantity changes and line deletions.

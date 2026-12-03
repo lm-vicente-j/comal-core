@@ -1,6 +1,7 @@
 "use server"
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import { auth } from "../auth";
 import { canCurrentUser } from "../server-permissions";
 import { RecipesSchema, SupplySchema, type Supply } from "./schemas";
@@ -62,6 +63,7 @@ export async function saveSupply(data: Supply): Promise<ActionResult> {
         }
         revalidatePath("/admin/inventory");
         revalidatePath("/admin/menu");
+        publishChange(["inventory"]);
         return actionOk();
     } catch {
 
@@ -130,6 +132,7 @@ export async function setSupplyActive(id: number, active: boolean): Promise<Acti
         revalidatePath("/admin/inventory");
         revalidatePath("/admin/menu");
         revalidatePath("/pos");
+        publishChange(["inventory", "products"]);
         return actionOk();
     } catch { return actionFail("INTERNAL ERROR"); }
 }

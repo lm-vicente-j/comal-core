@@ -109,7 +109,13 @@ differences, tolerance results or other operators' records. Administration and
 Supervision with `jornada.viewCash` can inspect those results; payroll and
 private savings breakdown fields remain owner-only. Open count receipts also
 apply refreshed permissions: revoking `jornada.viewCash` hides their expected
-amount and difference while preserving the operator's counted receipt.
+amount and difference while preserving the operator's counted receipt. When
+`saveRolePermissions` commits, the server reloads live permissions on active
+`GET /api/events` SSE streams for that role before emitting `permissions`.
+Events wait during the reload and use the updated permissions when delivered.
+If the reload fails, affected streams close and must authorize again on
+reconnect. A permission or session change during connection setup causes a
+retry with fresh authorization.
 
 Cash delivery requires the authenticated current custodian and
 `jornada.reconcile`. The recipient is a different active STAFF or SUPERVISOR
@@ -143,7 +149,14 @@ PIN-eligibility rules above.
 
 Page access, navigation visibility, and server actions use the same capability catalog, but UI visibility is not authorization. Every protected read and write must check permission on the server, including exports and sensitive fields. Route rules in [`lib/permissions.ts`](../lib/permissions.ts) and server checks are maintained separately so direct requests cannot bypass the action checks.
 
-See [Action reference](actions.md) for exported action contracts and [Request interception](middleware.md) for request handling.
+`GET /api/events` verifies the live session, terminal authorization and role
+permissions on connect. It filters every notification through `canReceiveTopic`
+before writing to the stream. Revoking a terminal, changing its type,
+regenerating a staff PIN, or changing a user's role or active status sends
+`auth_revoked` and closes matching streams in that application process. Streams
+also close at the session's original eight-hour authentication deadline.
+
+See [Action reference](actions.md) for exported action contracts, [Request interception](middleware.md) for request handling, and [Operational synchronization and SSE](realtime.md) for topic authorization rules.
 
 
 ## Authentication and permission checks

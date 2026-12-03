@@ -32,6 +32,7 @@ import {
     updateSaleQuantity,
 } from "@/lib/actions/sales";
 import { searchCustomers } from "@/lib/actions/customers";
+import { useTopicRevision } from "@/lib/realtime/client";
 import { toDebt } from "@/lib/actions/debts";
 import { salesOptimisticReducer } from "./optimistic-sale";
 import { usePosSaleQueue } from "./use-pos-sale-queue";
@@ -105,7 +106,11 @@ export default function MobilePosManager({ products, sales, customerList, jornad
     const [creatingTicket, setCreatingTicket] = useState(false);
     const [currentCustomerID, setCurrentCustomerID] = useState(0);
     const [clientSelected, setClientSelected] = useState(false);
-    const [query, setQuery] = useState("");
+    const [selectedCustomerName, setQuery] = useState("");
+    const selectedCustomer = customerList.find(customer => customer.id === currentCustomerID);
+    const query = selectedCustomer
+        ? `${selectedCustomer.customerName || "NONAME"}${selectedCustomer.alias ? ` (${selectedCustomer.alias})` : ""}`
+        : selectedCustomerName;
     const canSell = usePermission("sales.create");
     const canEdit = usePermission("sales.managePending");
     const [contextTab, setContextTab] = useState<ContextTab>("tickets");
@@ -276,11 +281,13 @@ export default function MobilePosManager({ products, sales, customerList, jornad
     // search, seeded with the SSR list to avoid an empty first paint.
     const [pickerOpen, setPickerOpen] = useState(false);
     const [customerQuery, setCustomerQuery] = useState("");
+    const customerRevision = useTopicRevision(["customers"], pickerOpen);
     const [customers, setCustomers] = useState<PickerCustomer[]>(() =>
         (customerList ?? []).map((c) => ({ id: c.id, customerName: c.customerName, alias: c.alias }))
     );
 
     useEffect(() => {
+        if (!pickerOpen) return;
         let cancelled = false;
         const timer = setTimeout(() => {
             searchCustomers(customerQuery).then((res) => {
@@ -291,7 +298,7 @@ export default function MobilePosManager({ products, sales, customerList, jornad
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [customerQuery]);
+    }, [customerQuery, customerRevision, pickerOpen]);
 
     const hasCustomers = (Array.isArray(customerList) && customerList.length > 0) || customers.length > 0;
 

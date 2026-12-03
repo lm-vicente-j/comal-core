@@ -1,47 +1,47 @@
 "use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { hasPendingActions } from "@/lib/action-tracker";
 
-let autoRefreshTick = 0;
-const autoRefreshListeners = new Set<() => void>();
+import { useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { usePermissions } from "@/components/auth/permission-provider";
+import { startRealtimeClient } from "@/lib/realtime/client";
+import { getRouteRscTopics } from "@/lib/realtime/topics";
 
-export function subscribeAutoRefresh(listener: () => void): () => void {
-    autoRefreshListeners.add(listener);
-    return () => {
-        autoRefreshListeners.delete(listener);
-    };
-}
-
-export function getAutoRefreshTick(): number {
-    return autoRefreshTick;
-}
-
-// Re-renders the server components on an interval so every open session
-// (e.g. several waiters) sees the data changes made by the others. Client
-// component state (carts, dialogs, form inputs) survives router.refresh().
-export default function AutoRefresh({ interval = 10000 }: { interval?: number }) {
+// Maintains one authenticated SSE connection for the dashboard layout and
+// triggers `router.refresh()` only when incoming topics affect the layout or
+// active route Server Components. Client-only paginated lists listen directly.
+export default function AutoRefresh() {
     const router = useRouter();
+    const pathname = usePathname();
+    const permissions = usePermissions();
+    const pathnameRef = useRef(pathname);
+    const permissionsRef = useRef(permissions);
 
     useEffect(() => {
-        const tick = () => {
-            // Skip the tick while this terminal has a server action in
-            // flight: the refresh would compete with it for the database
-            // pool and could land without the action's own change.
-            if (document.visibilityState === "visible" && !hasPendingActions()) {
+        pathnameRef.current = pathname;
+    }, [pathname]);
+
+    useEffect(() => {
+        permissionsRef.current = permissions;
+    }, [permissions]);
+
+    useEffect(() => {
+        return startRealtimeClient({
+            onRouteRefresh: (topics, isResync) => {
+                if (isResync) {
+                    router.refresh();
+                    return;
+                }
+                if (!topics || topics.length === 0) return;
+                const rscTopics = getRouteRscTopics(pathnameRef.current, permissionsRef.current);
+                if (topics.some((topic) => rscTopics.includes(topic))) {
+                    router.refresh();
+                }
+            },
+            onAuthRevoked: () => {
                 router.refresh();
-                autoRefreshTick += 1;
-                for (const listener of autoRefreshListeners) listener();
-            }
-        };
-        const id = setInterval(tick, interval);
-        // Catch up immediately when the tab becomes visible again.
-        document.addEventListener("visibilitychange", tick);
-        return () => {
-            clearInterval(id);
-            document.removeEventListener("visibilitychange", tick);
-        };
-    }, [router, interval]);
+            },
+        });
+    }, [router]);
 
     return null;
 }

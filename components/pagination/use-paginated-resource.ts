@@ -1,22 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActionResult } from "@/lib/action-result";
 import { getPaginationMeta, type PaginatedResult, type PaginationError, type PaginationOptions } from "@/lib/pagination";
-import { getAutoRefreshTick, subscribeAutoRefresh } from "@/components/layout/auto-refresh";
+import { useTopicRevision } from "@/lib/realtime/client";
+import type { RealtimeTopic } from "@/lib/realtime/topics";
 import { trackAction } from "@/lib/action-tracker";
 
-type Options = { enabled?: boolean; onPageClamp?: (page: number) => void };
+type Options = { enabled?: boolean; topics?: readonly RealtimeTopic[]; onPageClamp?: (page: number) => void };
 
 /** Runs Server Actions (POST), ignoring responses belonging to older criteria. */
 export function usePaginatedResource<T extends PaginatedResult<unknown>>(
     loadPage: (query: PaginationOptions) => Promise<ActionResult<T, PaginationError>>,
     query: PaginationOptions,
-    { enabled = true, onPageClamp }: Options = {},
+    { enabled = true, topics, onPageClamp }: Options = {},
 ) {
     const key = JSON.stringify(query);
     const [revision, setRevision] = useState(0);
-    const tick = useSyncExternalStore(subscribeAutoRefresh, getAutoRefreshTick, getAutoRefreshTick);
+    const tick = useTopicRevision(topics, enabled);
     const [state, setState] = useState<{ key: string; result?: ActionResult<T, PaginationError>; loading: boolean; previous?: { criteria: string; data: T } }>(() => ({ key, loading: true }));
     const requestRef = useRef(0);
     const clampedRequest = useRef<{ key: string; revision: number; tick: number } | undefined>(undefined);

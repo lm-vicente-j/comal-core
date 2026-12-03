@@ -41,6 +41,7 @@ import { closeAccountAction } from "@/lib/actions/sales";
 import { Sale } from "@/lib/actions/sales";
 import { searchCustomers } from "@/lib/actions/customers";
 import { trackAction } from "@/lib/action-tracker";
+import { useTopicRevision } from "@/lib/realtime/client";
 import { Banknote, ChevronsUpDown, CreditCard, Printer } from "lucide-react";
 import { PrintOnCloseCheckbox } from "@/components/printing";
 import { buildReceiptDocument } from "@/lib/printing/receipt-builder";
@@ -89,6 +90,7 @@ export default function SalesInputClient({ currentCustomerSales, sourceType, acc
     // tickets are all charged from this "Cerrar cuenta" dialog.
     const [pickerOpen, setPickerOpen] = useState(false);
     const [customerQuery, setCustomerQuery] = useState("");
+    const customerRevision = useTopicRevision(["customers"], pickerOpen);
     const [customers, setCustomers] = useState<PickerCustomer[]>(() =>
         (customerList ?? []).map((c) => ({ id: c.id, customerName: c.customerName, alias: c.alias }))
     );
@@ -96,6 +98,7 @@ export default function SalesInputClient({ currentCustomerSales, sourceType, acc
 
     // Debounced server-side search so the picker scales to thousands of clients.
     useEffect(() => {
+        if (!pickerOpen) return;
         let cancelled = false;
         const timer = setTimeout(() => {
             searchCustomers(customerQuery).then((res) => {
@@ -106,7 +109,7 @@ export default function SalesInputClient({ currentCustomerSales, sourceType, acc
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [customerQuery]);
+    }, [customerQuery, customerRevision, pickerOpen]);
 
     // How the account is being settled; asked in the close dialog since the
     // method is only known when the money actually changes hands.

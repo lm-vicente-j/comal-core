@@ -13,3 +13,7 @@ export function PermissionProvider({ permissions, children }: { permissions: Rol
 export function usePermission(capability: Capability): boolean {
     return useContext(PermissionContext)?.[capability] ?? false;
 }
+
+export function usePermissions(): RolePermissions | null {
+    return useContext(PermissionContext);
+}

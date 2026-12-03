@@ -84,14 +84,20 @@ navigation pushes a history entry. CRM lists customers; Access lists personnel.
 Savings has Metas and Movimientos tabs; switching tabs clears list criteria and
 keeps the page size.
 
-`usePaginatedResource` sends the action request, ignores obsolete responses,
-handles page clamping and listens for application auto-refresh ticks. It retains
-valid rows during background refresh and shows explicit loading or error states
-for navigation and failed requests. Mutation success handlers must call its
-`refresh()` explicitly; `router.refresh()` alone does not invalidate client-owned
-list data. Paginated reads and product saves use `trackAction()` so automatic
-refresh waits for pending actions to settle. After a mutation, the explicit
-reload resolves the page; background refresh then continues on that page.
+`usePaginatedResource` sends the action request, ignores obsolete responses and
+handles page clamping. Pass the list's domain topics in its `topics` option;
+`usePaginatedTable` accepts them as its fourth argument. Enabled resources
+refresh on matching notifications or a full resync. Disabled pickers do not
+query in response to events, and idle lists do not poll.
+
+The hook retains valid rows during background refresh and shows loading or
+error states for navigation and failed requests. Mutation success handlers
+must call `refresh()` explicitly; `router.refresh()` alone does not invalidate
+client-owned list data. Paginated reads and product saves use `trackAction()`
+so realtime refreshes wait for pending actions. The explicit reload resolves
+the page, then topic-driven refresh continues on that page. See
+[Operational synchronization and SSE](realtime.md).
+
 Show `PaginationErrorState` on failure and avoid presenting a loading
 or failed query as an empty dataset. `DataPagination` owns desktop and mobile
 controls, sizes and accessible pending states. `MobilePagination` stops submit

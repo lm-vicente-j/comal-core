@@ -54,6 +54,10 @@
   Set aside business cash, reserve it for savings goals, record spending from
   savings, and return unused money to the drawer. Configure shared bank details.
 
+- **Live updates:** connected terminals refresh affected views after a change
+  is saved. Updates respect each operator's permissions. Dashboard tabs do not
+  poll unchanged data and catch up when they reconnect or become visible.
+
 - **Reporting:** the owner and roles with operational reporting permission can view statistics and filter them by date.
   Export reports as CSV or print them. These features are in beta.
 
@@ -65,6 +69,11 @@
 
 The browser must reach a running application server. The server needs PostgreSQL.
 Both services can run locally.
+
+Live updates use one long-running Node.js application process. Reverse proxies
+must stream `/api/events` without buffering. See
+[deployment limits](docs/realtime.md#deployment-and-operational-limits) before
+running multiple application processes or serverless instances.
 
 The browser cannot queue sales when the server is unavailable. The project has
 no packaged offline installer or integrated backup workflow.
@@ -110,6 +119,7 @@ name, followed by `...` for longer names. See the
 | Interface | React 19 |
 | Language | TypeScript |
 | Business operations | Server Actions |
+| Live updates | Authenticated Server-Sent Events (SSE) |
 | Authentication | Auth.js 5 |
 | Data access | Prisma 7 |
 | Database | PostgreSQL |
@@ -310,9 +320,11 @@ or `CHROMIUM_EXECUTABLE_PATH`.
 
 Reports, screenshots, traces, benchmark measurements and generated counterexamples
 are stored under the ignored `ci_results/` root. CI uploads that root for each test
-job and retains the artifacts for seven days. Current validation records **479
-passing Vitest tests** and **39 verified intensive checks**. E2E results are
-recorded in the browser reports for each run.
+job and retains the artifacts for seven days. The
+[issue #72 validation](docs/testing.md#server-driven-synchronization-72-2026-12-03)
+records **674 passing Vitest tests** and four focused browser scenarios covering
+idle terminals, selective updates, desktop/mobile POS and payroll employee data.
+E2E reports record the results of each browser run.
 
 `npm run build` applies database migrations before building the app.
 It changes the selected database. See [Deployment](docs/deploy.md)
@@ -333,6 +345,7 @@ before building against a shared database.
 | [docs/database.md](docs/database.md) | Models, relations, dates, money and connection URLs |
 | [docs/auth.md](docs/auth.md) | Login, sessions, route and action permissions |
 | [docs/middleware.md](docs/middleware.md) | Request interception in `proxy.ts` |
+| [docs/realtime.md](docs/realtime.md) | Operational synchronization, SSE protocol and topic permissions |
 | [docs/testing.md](docs/testing.md) | Test suites, generated profiles, setup, artifacts and blocking regressions |
 | [docs/access-validation.md](docs/access-validation.md) | Authentication, role and device test coverage |
 | [docs/deploy.md](docs/deploy.md) | Build, migrations and deployment configuration |

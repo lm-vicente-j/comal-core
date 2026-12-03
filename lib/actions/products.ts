@@ -4,6 +4,7 @@ import type { Prisma } from "@/app/generated/prisma/client";
 import { recipeCostCents } from "../monetary";
 import { toSafeInteger } from "../scaled-values";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import { auth } from "../auth";
 import { canCurrentUser } from "../server-permissions";
 import { actionFail, actionOk, type ActionResult } from "../action-result";
@@ -170,6 +171,7 @@ export async function saveProduct(data: Product): Promise<ActionResult> {
         revalidatePath("/pos");
         revalidatePath("/admin/inventory");
         revalidatePath("/admin/menu");
+        publishChange(["products"]);
         return saved;
     } catch {
         return actionFail("ERROR IN UPSERT OPERATION");
@@ -192,6 +194,7 @@ export async function deleteProduct(id: number): Promise<ActionResult> {
         revalidatePath("/pos")
         revalidatePath("/admin/inventory")
         revalidatePath("/admin/menu")
+        publishChange(["products"]);
         return actionOk();
     } catch {
         return actionFail("ERROR, ASSOCIATED RECIPE    ");
@@ -208,6 +211,7 @@ export async function setProductActive(id: number, active: boolean): Promise<Act
         if (!result.count) return actionFail("Producto no encontrado");
         revalidatePath("/pos");
         revalidatePath("/admin/menu");
+        publishChange(["products"]);
         return actionOk();
     } catch { return actionFail("INTERNAL ERROR"); }
 }

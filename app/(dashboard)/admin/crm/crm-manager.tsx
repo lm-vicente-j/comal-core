@@ -136,7 +136,7 @@ export default function CRMManager() {
         phone: "",
     });
 
-    const customerPage = usePaginatedTable(state, getCustomerPage, true);
+    const customerPage = usePaginatedTable(state, getCustomerPage, true, ["customers"]);
 
     const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
     const [alert, setAlert] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
@@ -216,7 +216,7 @@ export default function CRMManager() {
         try {
             const response = await saveCustomer({
                 id: currentItem?.id,
-                customerName: formData.name || formData.customerName,
+                customerName: currentItem ? formData.customerName : formData.name,
                 alias: formData.alias,
                 phone: formData.phone,
             });

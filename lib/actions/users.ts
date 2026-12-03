@@ -3,6 +3,7 @@
 import bcrypt from "bcryptjs";
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { publishChange, revokeRealtimeSessions } from "@/lib/realtime/broker";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/app/generated/prisma/client";
@@ -138,6 +139,7 @@ export async function createStaff(input: { name: string; role: StaffRole; email?
         return { ...user, username: user.username!, pin };
       });
       revalidatePath("/admin/roster");
+      publishChange(["users"]);
       return actionOk(created);
     } catch (error) {
       if (error instanceof Error && error.message === "EMAIL_ALREADY_REGISTERED") return actionFail("Email already registered");
@@ -170,6 +172,8 @@ export async function regenerateStaffPin(userId: number): Promise<ActionResult<{
       });
       if (!pin) return actionFail("Staff account not found");
       revalidatePath("/admin/roster");
+      publishChange(["users"]);
+      revokeRealtimeSessions({ userId });
       return actionOk({ pin });
     } catch (error) {
       if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") continue;
@@ -192,10 +196,10 @@ export async function saveUser(data: Partial<User>): Promise<ActionResult> {
   const updates = parsed.data;
   if (updates.name === undefined && updates.role === undefined && updates.active === undefined) return actionFail("No changes provided");
   try {
-    const changed = await prisma.$transaction(async (tx) => {
+    const outcome = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT id FROM users WHERE id = ${updates.id} FOR UPDATE`;
       const current = await tx.users.findUnique({ where: { id: updates.id }, select: { role: true, active: true, name: true } });
-      if (!current || !isUserRole(current.role) || current.role === "ADMIN") return false;
+      if (!current || !isUserRole(current.role) || current.role === "ADMIN") return { changed: false, securityChange: false };
       const securityChange = (updates.role !== undefined && updates.role !== current.role) || (updates.active !== undefined && updates.active !== current.active);
       await tx.users.update({ where: { id: updates.id }, data: {
         ...(updates.name !== undefined ? { name: updates.name } : {}),
@@ -204,10 +208,14 @@ export async function saveUser(data: Partial<User>): Promise<ActionResult> {
         ...(securityChange ? { credentialVersion: { increment: 1 } } : {}),
       } });
       await tx.securityAudit.create({ data: { actorId, action: "STAFF_UPDATED", subjectId: String(updates.id), metadata: { name: updates.name, role: updates.role, active: updates.active } } });
-      return true;
+      return { changed: true, securityChange };
     });
-    if (!changed) return actionFail("Staff account not found or protected");
+    if (!outcome.changed) return actionFail("Staff account not found or protected");
     revalidatePath("/admin/roster");
+    publishChange(["users"]);
+    if (outcome.securityChange) {
+      revokeRealtimeSessions({ userId: updates.id });
+    }
     return actionOk();
   } catch {
     return actionFail("Could not update staff account");

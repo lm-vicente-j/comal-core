@@ -109,7 +109,7 @@ export default function MobileCRMManager() {
         }
     };
 
-    const customerPage = usePaginatedTable(state, getCustomerPage, true);
+    const customerPage = usePaginatedTable(state, getCustomerPage, true, ["customers"]);
 
     return (
         <div className="flex min-h-0 flex-1 flex-col w-full bg-gray-50 overflow-hidden">

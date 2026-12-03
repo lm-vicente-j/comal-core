@@ -9,6 +9,7 @@ import { getStaffPage, createStaff, regenerateStaffPin, saveUser } from "@/lib/a
 import { approveTerminalRequest, listTerminalRequests, listTerminals, revokeTerminal, updateTerminal } from "@/lib/actions/terminal";
 import { getRolePermissions, saveRolePermissions } from "@/lib/actions/security";
 import { CAPABILITIES, DEFAULT_ROLE_PERMISSIONS, isConfigurable, type Capability, type RolePermissions } from "@/lib/permissions";
+import { useRealtimeTopics } from "@/lib/realtime/client";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 type StaffUser = { id: number; name: string | null; username: string | null; role: "SUPERVISOR" | "STAFF" | "ADMIN"; active: boolean | null; hasPin: boolean };
@@ -52,7 +53,7 @@ function ConfirmationDialog({ confirmation, busy, onBusyChange, onClose }: { con
 
 export default function AccessManager() {
   const staffState = usePaginationState({ defaultSort: "name", defaultOrder: "asc" });
-  const staffPage = usePaginatedTable(staffState, getStaffPage);
+  const staffPage = usePaginatedTable(staffState, getStaffPage, true, ["users"]);
   const users = staffPage.items as StaffUser[];
   const refreshStaff = staffPage.refresh;
   const [terminals, setTerminals] = useState<Terminal[]>([]);
@@ -77,17 +78,37 @@ export default function AccessManager() {
     setLoading(false);
   }, [refreshStaff]);
 
+  const refreshTerminals = useCallback(async () => {
+    const [terminalList, requestList] = await Promise.all([listTerminals(), listTerminalRequests()]);
+    if (terminalList.success) setTerminals(terminalList.data);
+    if (requestList.success) setRequests(requestList.data);
+  }, []);
+
   useEffect(() => {
     const timer = window.setTimeout(() => void refresh(), 0);
     return () => window.clearTimeout(timer);
   }, [refresh]);
+  useRealtimeTopics(["terminals"], () => {
+    void refreshTerminals();
+  });
   useEffect(() => {
-    const timer = window.setInterval(async () => {
-      const requestList = await listTerminalRequests();
-      if (requestList.success) setRequests(requestList.data);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, []);
+    if (requests.length === 0) return;
+    let earliest = Number.POSITIVE_INFINITY;
+    for (const req of requests) {
+      const expiresMs = Date.parse(req.expiresAt);
+      if (Number.isFinite(expiresMs) && expiresMs < earliest) {
+        earliest = expiresMs;
+      }
+    }
+    if (!Number.isFinite(earliest)) return;
+    const delay = Math.max(1000, earliest - Date.now() + 500);
+    const timer = window.setTimeout(() => {
+      void listTerminalRequests().then((requestList) => {
+        if (requestList.success) setRequests(requestList.data);
+      });
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [requests]);
 
   function createUser(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -291,18 +312,33 @@ function RolePermissionPanel() {
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    void Promise.all([getRolePermissions("SUPERVISOR"), getRolePermissions("STAFF")]).then(([supervisor, staff]) => {
-      if (!active) return;
-      if (supervisor.success && staff.success) {
-        const result = { SUPERVISOR: supervisor.data, STAFF: staff.data };
-        setDrafts(result); setSaved(result);
-      } else setError(!supervisor.success ? accessMessage(supervisor.error) : !staff.success ? accessMessage(staff.error) : "No se pudieron cargar los permisos.");
-      setLoading(false);
-    });
-    return () => { active = false; };
+  const loadRolePermissions = useCallback(async (onlyIfClean = false) => {
+    const [supervisor, staff] = await Promise.all([getRolePermissions("SUPERVISOR"), getRolePermissions("STAFF")]);
+    if (supervisor.success && staff.success) {
+      const result = { SUPERVISOR: supervisor.data, STAFF: staff.data };
+      setSaved((prevSaved) => {
+        setDrafts((prevDrafts) => {
+          const isClean = !onlyIfClean || JSON.stringify(prevDrafts) === JSON.stringify(prevSaved);
+          return isClean ? result : prevDrafts;
+        });
+        return result;
+      });
+    } else if (!onlyIfClean) {
+      setError(!supervisor.success ? accessMessage(supervisor.error) : !staff.success ? accessMessage(staff.error) : "No se pudieron cargar los permisos.");
+    }
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadRolePermissions(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadRolePermissions]);
+
+  useRealtimeTopics(["permissions"], () => {
+    void loadRolePermissions(true);
+  });
 
   const labels: Record<Capability, { label: string; section: string }> = {
     "sales.create": { label: "Vender y cobrar", section: "Ventas y atención" },

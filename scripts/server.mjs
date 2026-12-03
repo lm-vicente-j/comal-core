@@ -41,6 +41,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     if (stopping) return;
     stopping = true;
+    globalThis.__comalCloseRealtimeStreams?.();
     const deadline = setTimeout(() => process.exit(0), 5000);
     deadline.unref();
     server.close(() => Promise.resolve(app.close()).finally(() => {

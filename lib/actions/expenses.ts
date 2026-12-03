@@ -2,6 +2,7 @@
 import { readNetSavingsCashOut } from "@/lib/savings-accounting";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { BillSchema } from "./schemas";
 import { actionFail, actionOk, type ActionResult } from "../action-result";
@@ -119,6 +120,7 @@ export async function saveExpense(data: {
     revalidatePath("/expenses");
     revalidatePath("/admin/jornada");
     revalidatePath("/(dashboard)", "layout");
+    publishChange(["expenses", "jornada.cash", "analytics"], { actorId: registeredBy });
     return actionOk();
   } catch (error) {
     console.error(error);

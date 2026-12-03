@@ -11,6 +11,7 @@ import { persistentRateLimitStatus, recordPersistentFailedAttempt } from "@/lib/
 
 import { canonicalOrigin } from "@/lib/canonical-origin";
 import { requestIsReady } from "@/lib/deployment-request";
+import { publishChange, revokeRealtimeSessions } from "@/lib/realtime/broker";
 
 const REQUEST_COOKIE = "comal_terminal_request";
 const TERMINAL_COOKIE = "comal_terminal";
@@ -91,6 +92,7 @@ export async function requestTerminalLink(): Promise<ActionResult<{ requestId: s
     cookieStore.set(REQUEST_COOKIE, token, {
       httpOnly: true, secure: secureCookies(), sameSite: "strict", path: "/", maxAge: Math.ceil(REQUEST_TTL_MS / 1000),
     });
+    publishChange(["terminals"]);
     return actionOk({ requestId: linkRequest.id, expiresAt: linkRequest.expiresAt.toISOString() });
   } catch {
     return actionFail("Could not request terminal authorization");
@@ -163,6 +165,9 @@ export async function approveTerminalRequest(requestId: string, name: string, ty
       await tx.securityAudit.create({ data: { actorId, action: "TERMINAL_APPROVED", subjectId: terminal.id, metadata: { type: terminal.type, name: terminal.name } } });
       return true;
     });
+    if (approved) {
+      publishChange(["terminals"]);
+    }
     return approved ? actionOk() : actionFail("Request is no longer pending");
   } catch {
     return actionFail("Could not approve terminal request");
@@ -189,7 +194,7 @@ export async function updateTerminal(id: string, data: { name?: string; type?: "
   }).strict().safeParse({ id, ...(data && typeof data === "object" ? data : {}) });
   if (!parsed.success || (!parsed.data.name && !parsed.data.type)) return actionFail("Invalid terminal update");
   try {
-    await prisma.$transaction(async (tx) => {
+    const outcome = await prisma.$transaction(async (tx) => {
       const current = await tx.terminal.findUnique({ where: { id }, select: { name: true, type: true, credentialVersion: true } });
       if (!current) throw new Error("TERMINAL_NOT_FOUND");
       const typeChanged = parsed.data.type !== undefined && current.type !== parsed.data.type;
@@ -200,7 +205,14 @@ export async function updateTerminal(id: string, data: { name?: string; type?: "
         ...(typeChanged ? { credentialVersion: { increment: 1 } } : {}),
       } });
       if (dataChanged) await tx.securityAudit.create({ data: { actorId, action: "TERMINAL_UPDATED", subjectId: id, metadata: { name: parsed.data.name ?? current.name, type: parsed.data.type ?? current.type } } });
+      return { typeChanged, dataChanged };
     });
+    if (outcome.dataChanged) {
+      publishChange(["terminals"]);
+    }
+    if (outcome.typeChanged) {
+      revokeRealtimeSessions({ terminalId: id });
+    }
     return actionOk();
   } catch {
     return actionFail("Could not update terminal");
@@ -217,6 +229,8 @@ export async function revokeTerminal(id: string): Promise<ActionResult> {
       await tx.terminalRequest.updateMany({ where: { terminalId: id, status: "APPROVED" }, data: { status: "REJECTED" } });
       await tx.securityAudit.create({ data: { actorId, action: "TERMINAL_REVOKED", subjectId: terminal.id } });
     });
+    publishChange(["terminals"]);
+    revokeRealtimeSessions({ terminalId: id });
     return actionOk();
   } catch {
     return actionFail("Could not revoke terminal");

@@ -4,6 +4,7 @@ import { cache } from "react";
 import { Prisma } from "@/app/generated/prisma/client";
 import prisma from "../prisma";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import { auth } from "../auth";
 import { getJornadaCashSummary } from "../jornada-cash";
 import { canCurrentUser } from "@/lib/server-permissions";
@@ -285,7 +286,10 @@ export async function openJornada(
         ),
       );
     });
-    if (result.success) revalidateShiftPaths();
+    if (result.success) {
+      revalidateShiftPaths();
+      publishChange(["jornada.status", "jornada.cash"]);
+    }
     return result;
   } catch {
     return actionFail("INTERNAL ERROR");
@@ -462,7 +466,10 @@ export async function recordCashHandover(
       },
       { timeout: 10_000 },
     );
-    if (result.success) revalidateShiftPaths();
+    if (result.success) {
+      revalidateShiftPaths();
+      publishChange(["jornada.cash"]);
+    }
     return result;
   } catch {
     return actionFail("INTERNAL ERROR");
@@ -550,7 +557,10 @@ async function writeJornadaCashCount(
         ),
       );
     });
-    if (result.success) revalidateShiftPaths();
+    if (result.success) {
+      revalidateShiftPaths();
+      publishChange(["jornada.cash"]);
+    }
     return result;
   } catch {
     return actionFail("INTERNAL ERROR");
@@ -654,7 +664,10 @@ export async function closeJornada(
         ),
       );
     });
-    if (result.success) revalidateShiftPaths();
+    if (result.success) {
+      revalidateShiftPaths();
+      publishChange(["jornada.status", "jornada.cash"]);
+    }
     return result;
   } catch {
     return actionFail("INTERNAL ERROR");

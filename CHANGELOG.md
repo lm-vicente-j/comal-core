@@ -5,13 +5,28 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.10.1` does not establish
+The repository has no release tags. Package version `0.11.0` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Authenticated Server-Sent Events endpoint (`GET /api/events`) and in-process
+  post-commit topic broker (`lib/realtime/topics.ts`, `lib/realtime/broker.ts`)
+  with per-topic server permission filtering, 500-event ring-buffer replay via
+  `Last-Event-ID`, `resync` fallback, connection caps, 8-hour session expiry
+  enforcement, and live stream updates or revocation when role permissions,
+  users, or terminals change (#72).
+- Client SSE runtime (`lib/realtime/client.ts`) with `useTopicRevision` and
+  `useRealtimeTopics` hooks, 120 ms burst coalescing, `trackAction` idle
+  deferral (`subscribeActionsIdle`), jittered exponential backoff, and HTTP/1.1
+  hidden-tab disconnect and resynchronization (#72).
+- Operational synchronization and SSE architecture guide in `docs/realtime.md` (#72).
+- Regression coverage for SSE authentication, replay, truncated frames,
+  permission reloads, slow consumers and post-commit publication, plus browser
+  checks for idle terminals and selective desktop/mobile updates (#72).
 
 - Desktop sidebar coverage for route-based module selection and the first render
   before hydration, plus fixture-reset and UTC/business-date expense regressions.
@@ -113,6 +128,15 @@ is defined.
 
 ### Fixed
 
+- Preserve missed updates across the initial SSE connection, interrupted replay,
+  incomplete frames and browser Back/Forward cache restoration (#72).
+- Queue events during permission reloads, close streams if the reload fails,
+  and retry authorization changed during stream setup. Limit each stream's
+  pending output to 64 KiB (#72).
+- Refresh open POS customer pickers and selected payroll employee details when
+  their topics change. Derive the selected POS customer's name and alias from
+  current server data, and submit the edited customer name from desktop CRM (#72).
+
 - Desktop module selection follows the active route from the first render and
   resets group browsing on navigation or reload.
 - Product saves and paginated reads participate in the shared action tracker so
@@ -167,6 +191,13 @@ is defined.
   commit, and enforce safe integer-cent cash limits in mobile POS (#69).
 
 ### Changed
+
+- Set the package version to `0.11.0` for server-driven synchronization (#72).
+- Use HTTP Server Actions and RSC for data operations, with authenticated SSE
+  for topic notifications. Dashboard views refresh affected data after changes
+  and perform no periodic reads while idle (#72).
+- Revalidate caches and publish notifications after successful commits in
+  `toDebt` and `payAccount`. Close SSE streams on `SIGINT` and `SIGTERM` (#72).
 
 - Set the package version to `0.10.0` for customer receipt printing.
 - Group `General` (`/admin/settings`) and `Access` (`/admin/access`) under `Ajustes`
@@ -367,6 +398,9 @@ is defined.
 - Return an empty array when the product query fails.
 
 ### Removed
+
+- Remove `lib/use-polling.ts` and recurring 10-second polling timers from
+  `AutoRefresh` and dashboard views (#72).
 
 - Committed screenshots under `docs/UI_Screenshots/`. Browser captures are CI
   artifacts; the Access coverage guide is `docs/access-validation.md`.

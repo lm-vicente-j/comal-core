@@ -7,6 +7,7 @@ import prisma from "../prisma"
 import { lockOpenJornada } from "../ticket-reservations";
 import { Sale } from "./sales";
 import { revalidatePath } from "next/cache";
+import { publishChange } from "@/lib/realtime/broker";
 import { PaymentMethod, SaleStatus } from "@/app/generated/prisma/enums";
 import { auth } from "../auth";
 import { canCurrentUser } from "../server-permissions";
@@ -288,7 +289,7 @@ export async function toDebt(
         const uniqueSaleIds = new Set(sales.map((s) => s.id));
         if (uniqueSaleIds.size !== sales.length) return actionFail("INVALID_INPUT");
 
-        return await prisma.$transaction(async (tx): Promise<ActionResult> => {
+        const txResult = await prisma.$transaction(async (tx): Promise<ActionResult> => {
             const activeJornada = await lockOpenJornada(tx);
             if (!activeJornada) return actionFail("NO_OPEN_JORNADA");
 
@@ -379,12 +380,16 @@ export async function toDebt(
                 },
             });
 
+            return actionOk();
+        });
+        if (txResult.success) {
             revalidatePath("/pos");
             revalidatePath("/debtors");
             revalidatePath("/admin/jornada");
             revalidatePath("/(dashboard)", "layout");
-            return actionOk();
-        });
+            publishChange(["sales", "debtors", "customers", "analytics"]);
+        }
+        return txResult;
 
 
     } catch (e: unknown) {
@@ -430,7 +435,7 @@ export async function payAccount(
         // but only the one whose conditional update actually flips DEBT->PAID
         // is allowed to decrement the customer balance. This removes the
         // double-decrement race that left balances negative.
-        return await prisma.$transaction(async (tx): Promise<ActionResult> => {
+        const txResult = await prisma.$transaction(async (tx): Promise<ActionResult> => {
             const activeJornada = await lockOpenJornada(tx);
             if (!activeJornada) return actionFail("NO_OPEN_JORNADA");
 
@@ -584,12 +589,16 @@ export async function payAccount(
                 data: { currentBalanceCents: { decrement: totalNewDebt } },
             });
 
+            return actionOk();
+        });
+        if (txResult.success) {
             revalidatePath("/pos");
             revalidatePath("/debtors");
             revalidatePath("/admin/jornada");
             revalidatePath("/(dashboard)", "layout");
-            return actionOk();
-        });
+            publishChange(["sales", "debtors", "customers", "jornada.cash", "analytics"]);
+        }
+        return txResult;
 
     } catch (e: unknown) {
         if (e instanceof Error && e.message === "CONCURRENT_MODIFICATION") {

@@ -13,7 +13,9 @@ credentials callbacks, and signout.
 In development, Next's HMR allowlist includes the hostname from a valid
 `AUTH_URL`, including configured LAN IPs. HMR upgrades pass through the same
 header guard and then Next's upgrade handler, rather than the page/action flow
-below. Business data updates use Server Actions and polling; they do not use
+below. Business writes and on-demand reads use conventional HTTP Server Actions
+and RSC navigation, while operational synchronization uses authenticated SSE at
+`/api/events` (see [Realtime SSE architecture](realtime.md)); they do not use
 WebSockets.
 
 [`lib/canonical-origin.ts`](../lib/canonical-origin.ts) requires `AUTH_URL` and
@@ -35,7 +37,7 @@ headers; `proxy.ts` runs inside Next.js after the original-header guard.
 ```mermaid
 flowchart TB
     subgraph CLIENT["Client"]
-        BROWSER["Desktop or mobile browser<br/>UI, forms and periodic refresh"]
+        BROWSER["Desktop or mobile browser<br/>UI, forms, HTTP actions and SSE listener"]
     end
 
     TLS["External reverse proxy<br/>HTTPS termination and canonical forwarding headers"]
@@ -61,13 +63,16 @@ flowchart TB
         TARGET -->|"Server Action POST"| ACTION_HANDLER["Next.js Server Action handler<br/>CSRF check and payload decoding"]
         ACTION_HANDLER -->|"Rejected by framework"| RESPONSE
         ACTION_HANDLER --> ACTION["Server Action function<br/>Readiness and authorization where required<br/>Input and business validations"]
+        TARGET -->|"/api/events"| EVENTS["Authenticated SSE endpoint<br/>Readiness, live authorization and topic stream"]
         TARGET -->|"/api/auth/*"| AUTH["Auth.js catch-all handlers<br/>Readiness before Auth.js<br/>CSRF, credentials and sessions"]
         PROXY -. "Readiness and session data" .-> PRISMA["Prisma and pg adapter"]
         PAGE -. "Server-side data access" .-> PRISMA
         ACTION -. "Validated reads and writes" .-> PRISMA
+        EVENTS -. "Session and permission check" .-> PRISMA
         AUTH -. "Authentication data" .-> PRISMA
         PAGE --> RESPONSE
         ACTION --> RESPONSE
+        EVENTS --> RESPONSE
         AUTH --> RESPONSE
         ASSET --> RESPONSE
         MISDIRECTED --> RESPONSE
@@ -79,11 +84,12 @@ flowchart TB
     TLS -->|"HTTP with canonical headers"| INGRESS
     BROWSER -->|"Local or development HTTP"| INGRESS
     PRISMA <--> DATABASE
-    RESPONSE -->|"HTML, RSC data, JSON or redirect"| BROWSER
+    RESPONSE -->|"HTML, RSC data, JSON, SSE or redirect"| BROWSER
 ```
 
-Startup runs once per process; navigation, form submissions and polling reuse
-the listening server. Dotted edges show initialization or data dependencies.
+Startup runs once per process; navigation, HTTP Server Actions and SSE
+connections reuse the listening server. Dotted edges show initialization or
+data dependencies.
 The browser sends requests to this entry point, while
 database access stays on the server. Passing `proxy.ts` does not replace the
 readiness, authorization and input checks required by individual handlers.

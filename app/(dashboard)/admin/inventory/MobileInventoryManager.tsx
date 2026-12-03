@@ -108,7 +108,7 @@ export function MobileInventoryManager() {
         }
     };
 
-    const page = usePaginatedTable(state, getSupplyPage);
+    const page = usePaginatedTable(state, getSupplyPage, true, ["inventory"]);
     const filtered = page.items;
 
     return (

@@ -160,7 +160,7 @@ export function MobileMenuManager() {
         }
     };
 
-    const productPage = usePaginatedTable(state, getProductPage);
+    const productPage = usePaginatedTable(state, getProductPage, true, ["products", "inventory"]);
 
     return (
         <div className="flex min-h-0 flex-1 flex-col w-full bg-gray-50 overflow-hidden">
