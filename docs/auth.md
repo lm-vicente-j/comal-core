@@ -81,6 +81,8 @@ The owner is the only `ADMIN` and has all delegable capabilities. The owner can 
 | --- | --- | --- | --- |
 | Take orders, sell and collect payment | Yes | Yes | Yes |
 | View orders and debts for service | Yes | Yes | Yes |
+| View the business CLABE | Yes | Yes | Yes |
+| Edit the business CLABE | Yes | No | No |
 | Edit or cancel pending sales | Yes | Yes, configurable | Yes, configurable |
 | Edit or cancel sales with outstanding debt | Yes | No | No |
 | Record expenses | Yes | Yes, configurable | Yes, configurable |
@@ -131,10 +133,9 @@ opening or closing to STAFF does not grant expected-cash access; the operator
 receives a redacted receipt. All count forms use a minimum denomination of
 50 cents. The server enforces permissions on every save.
 
-A known history-control defect still shows **Recontar** to a Supervisor whose
-`jornada.reconcile` permission is disabled. Saving is rejected by the action;
-the visible control does not bypass authorization. See
-[Testing](testing.md#cash-lifecycle-and-pos-review-2026-11-26).
+Both Today and history hide recount controls without `jornada.reconcile`.
+The action checks that permission independently. History refreshes after cash,
+shift and permission notifications while preserving its applied filters.
 
 Permissions do not override business rules: closed cash shifts, paid sales, balance validation, and inventory restrictions keep their protections.
 
@@ -156,6 +157,12 @@ regenerating a staff PIN, or changing a user's role or active status sends
 `auth_revoked` and closes matching streams in that application process. Streams
 also close at the session's original eight-hour authentication deadline.
 
+All authenticated roles may receive current debt-account snapshots and read
+CLABE. Debt recovery reads at `GET /api/debts/:customerId` verify deployment
+readiness and current session/terminal authorization and use `Cache-Control:
+private, no-store`. Collection requires `debts.collect`; editing CLABE requires
+ADMIN in `saveSettings`.
+
 See [Action reference](actions.md) for exported action contracts, [Request interception](middleware.md) for request handling, and [Operational synchronization and SSE](realtime.md) for topic authorization rules.
 
 
@@ -172,6 +179,6 @@ in `tests/integration/`, with adversarial access regressions in
 permission revocation and sale-state changes, then checks role-specific results,
 quantities and customer balances at 320px and 1280px. ADMIN remains allowed to
 edit debt in an open jornada; paid sales remain immutable for every role.
-The configured-CLABE cases for STAFF and SUPERVISOR remain explicit expected
-failures. See [Access validation](access-validation.md) and
-[Testing](testing.md) for current results and fixture isolation.
+The configured-CLABE cases for STAFF and SUPERVISOR are ordinary blocking
+regressions. See [Access validation](access-validation.md) and
+[Testing](testing.md) for coverage and fixture isolation.

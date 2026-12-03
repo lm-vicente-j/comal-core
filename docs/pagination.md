@@ -154,17 +154,19 @@ Its compact controls and flat filter validator are separate from the shared
 client request hook; metadata and offsets use the common server helpers.
 
 The Jornada page requests 10 rows; the action's standalone default is 20.
-History currently retains its initial client state after saving a linked
-recount, even when the server refreshes. Applying filters or reloading retrieves
-the new row. This reproduced defect is covered in the
-[cash and POS review](testing.md#cash-lifecycle-and-pos-review-2026-11-26).
+History reloads its applied filters and current page after cash, shift or
+permission notifications, ignoring superseded responses. Filter drafts stay
+unchanged. Count dialogs remain mounted independently of changing history rows.
 
 `exportCashCountHistory(filters)` exports every authorized matching count as
 server-generated CSV, independently of the visible page. Their selector actions
 remain separate.
 Complete debt-account and sale-item reads used to confirm an individual payment
 are also operational detail snapshots, rather than independently navigable
-record lists. Single-entity detail reads do not paginate.
+record lists. Single-entity detail reads do not paginate. Debt confirmations
+receive bounded current-account snapshots through SSE and use authenticated
+`GET /api/debts/:customerId` for initial and recovery reads. This detail endpoint
+does not change the paginated list transport.
 
 The recipe picker keeps its pagination state local to the editor and reads
 active supplies through the shared POST contract. Selected inactive supplies

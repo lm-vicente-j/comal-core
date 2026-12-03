@@ -282,11 +282,12 @@ earlier shifts. Both operations check the selected sales inside the active
 shift transaction and update the customer balance only for sales whose status
 changes successfully.
 
-Known limit: `payAccount` does not compare the database amount with the amount
-the operator confirmed. A debt changed from $25 to $50 after cash checkout opens
-can be marked PAID while the dialog still shows $25 received. Browser regression
-coverage reproduces this failure; it remains pending correction. See
-[Testing](testing.md#cash-lifecycle-and-pos-review-2026-11-26).
+Debt payment dialogs always submit the operator-confirmed total in cents.
+Collection locks the selected sale/debt rows and rejects a mismatched confirmed
+amount with `SALES_CHANGED`, leaving the debt and balance unchanged. Open dialogs
+follow debt SSE notifications; changed accounts clear received cash and dismiss
+transfer confirmation. Collection still validates the total if notifications are
+delayed or the browser has not refreshed yet.
 
 ## 5. Jornadas and cash
 
@@ -646,7 +647,9 @@ historical cash flow reconstruction are not implemented.
 Sources: [settings](../lib/actions/settings.ts) and
 [device settings](../lib/device-settings.ts).
 
-Any session can read CLABE. Only the owner saves it. It may be blank or exactly
+Any authenticated role can read CLABE. Only ADMIN can edit it, enforced by the
+settings server action. Open transfer dialogs refresh CLABE after settings SSE
+notifications. It may be blank or exactly
 18 digits after outer whitespace is trimmed. The UI strips characters other than digits. The action
 rejects embedded spaces. Validation checks length/digits, not bank ownership or
 the CLABE checksum. The shared key is CLABE. The owner also configures a nonnegative safe-integer

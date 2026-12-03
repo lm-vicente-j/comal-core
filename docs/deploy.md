@@ -246,8 +246,10 @@ sets timeout parameters. These limits bound diagnostic requests when the databas
 stops responding. Size connection capacity for all running instances.
 
 Visible terminals synchronize operational changes over an authenticated SSE
-stream (`GET /api/events`). Writes and data reads use HTTP Server Actions and
-RSC requests. Established idle dashboard connections do not query the database
+stream (`GET /api/events`). Debt changes include bounded current-account
+snapshots for open confirmations. Mutations use Server Actions; initial and
+recovery debt reads use authenticated, uncached `GET /api/debts/:customerId`.
+Other reads use Server Actions and RSC. Established idle dashboard connections do not query the database
 periodically; keepalive comments are sent every 25 seconds.
 
 Run writes and SSE connections in the same long-running Node.js process.
@@ -320,9 +322,11 @@ not demo or browser-test accounts. The limits documented in
 [Business rules](business-rules.md) also apply in production.
 
 The [cash and POS checks](testing.md#cash-lifecycle-and-pos-review-2026-11-26)
-record four unresolved defects covered by eleven ordinary blocking browser cases.
-Resolve their failures before publishing a stable release. Test counts and
-recorded local checks do not certify a deployment.
+cover confirmed debt amounts, live cash-count history, recount permissions and
+CLABE visibility with eleven ordinary blocking browser cases. A three-terminal
+case also exercises live debt confirmation updates. Resolve regression failures
+before publishing a stable release. Test counts and recorded local checks do
+not certify a deployment.
 
 ## Repository mirroring
 

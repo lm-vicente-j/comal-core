@@ -108,6 +108,10 @@ cash or change.
 `customer.currentBalanceCents` is a stored value updated by debt actions, including
 cancellation of an open debt. It is not a view recalculated from debtor rows.
 [Business rules](business-rules.md) explains reconciliation limits.
+Collection holds row locks on the selected sales and debt notes while comparing
+their current sum with the supplied confirmed total and recording payment.
+SSE publishes the current accounts only after commit. The broker keeps
+notification state in process memory.
 
 ## Date semantics
 
@@ -230,8 +234,9 @@ Accepted HANDOVER differences adjust subsequent expected cash; the original
 opening amount stays unchanged.
 
 Shared CLABE is stored under the `CLABE` key and the count tolerance (integer
-cents, default zero) under `CASH_COUNT_TOLERANCE_CENTS` in `setting`. The table
-also stores ephemeral
+cents, default zero) under `CASH_COUNT_TOLERANCE_CENTS` in `setting`. Server
+actions allow every authenticated role to read CLABE and only ADMIN to edit it.
+The table also stores ephemeral
 `TICKET_RES:<jornadaId>:<ticketNumber>` guest ticket reservations. Authorized terminal names and types live in `terminal`; optional browser display
 labels stay in `localStorage`. The `AUTH_LOCKOUT:<userId>` keys hold
 failed login and handover PIN attempts for known accounts.

@@ -242,8 +242,9 @@ warning, generated seed/path replay and focused browser commands.
 The standard generated profile uses seed 60, 200 pure examples and 30 database
 scenarios per property. `FC_SEED`, `FC_PATH` and `FC_NUM_RUNS` configure replay and
 run budgets. Reports and captures are generated under ignored `ci_results/`;
-CI uploads that root for each test job. Current ordinary E2E blockers are listed
-in the [validation record](testing.md#issue-60-validation-2026-11-26).
+CI uploads that root for each test job. Use the GitHub Actions run for the
+commit being reviewed to check its result. [Testing](testing.md) describes the
+regression cases and fixture boundaries.
 
 [`prisma/sequence_fix.ts`](../prisma/sequence_fix.ts) repairs selected ID sequences
 manually. It is not a setup step. The demo seed resets its inserted tables'

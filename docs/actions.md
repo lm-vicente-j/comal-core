@@ -103,7 +103,7 @@ from the database.
 | `getSaleOrderItems(saleId)`                    | Returns `ActionResult<SaleOrderItem[]>`. Validates saleId and requires both the sale and its debt row to have DEBT status                                                                                                                              |
 | `getDebtorHistory(id)`                         | Returns `ActionResult` containing one debtor row or null. Invalid IDs and authorization/query failures return a failure result                                                                                                                         |
 | `toDebt(customerId, sales, expectedTotal?)`    | Requires an OPEN jornada. Converts selected UNPAID sales and records debt creation time/jornada. Returns `ActionResult` (`JORNADA_CLOSED` for a selection from a closed shift or `SALES_CHANGED` when a supplied total no longer matches)              |
-| `payAccount(customerID, sales, paymentMethod)` | Requires an OPEN jornada. Fully settles selected DEBT sales and records collection time, jornada and employee from the session. Returns `ActionResult` (errors: `UNAUTHORIZED`, `INVALID_INPUT`, `NO_OPEN_JORNADA`, `NO_DEBT_SALES`, `INTERNAL ERROR`) |
+| `payAccount(customerID, sales, paymentMethod, expectedTotal?)` | Requires an OPEN jornada. Fully settles selected DEBT sales and records collection time, jornada and employee from the session. Payment dialogs always supply the confirmed total in cents; a changed total returns `SALES_CHANGED`. Returns `ActionResult` (errors: `UNAUTHORIZED`, `FORBIDDEN`, `INVALID_INPUT`, `NO_OPEN_JORNADA`, `NO_DEBT_SALES`, `SALES_CHANGED`, `INTERNAL ERROR`) |
 
 Both actions reject duplicate IDs and partially eligible selections with
 `INVALID_INPUT`. `toDebt` accepts anonymous sales or sales assigned to the
@@ -113,11 +113,14 @@ to match that customer. A missing debt row or customer mismatch returns
 Eligible sales, ownership and balance updates are checked in the write
 transaction under the active shift lock. See [Debt rules](business-rules.md#4-debts-and-customer-balance).
 
-`payAccount` does not accept the total confirmed in the payment dialog. If a
-debt amount changes after the dialog loads, collection can settle the new amount
-using the old displayed total and cash-change calculation. This is a reproduced
-defect, not a stale-total guard. See the
-[cash and POS review](testing.md#cash-lifecycle-and-pos-review-2026-11-26).
+`payAccount` locks selected sales and debt rows until the collection commits and
+compares the supplied confirmed total with their current amounts before writing.
+Open payment dialogs apply current debt snapshots directly from SSE, clear the
+received cash and dismiss transfer confirmation when selected accounts change.
+Server validation also rejects stale totals when an SSE update has not arrived.
+
+`GET /api/debts/:customerId` supplies authenticated, uncached initial/recovery
+reads for open payment dialogs, with deployment and live terminal/session checks.
 
 ## Customers: [customers.ts](../lib/actions/customers.ts)
 
@@ -251,7 +254,7 @@ formulas. Own-record scoping also applies to direct action calls and exports.
 
 | Function                        | Authorization | Input and result                                                                                                                                  |
 | ------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getSettings()`                 | Owner         | Returns CLABE, cash-count tolerance in cents, customer receipt metadata/logo, and LAN ESC/POS printer settings. Empty/default values without owner authorization or after a caught failure |
+| `getSettings()`                 | Session       | Every authenticated role can read CLABE. ADMIN receives full business settings; other roles receive defaults for the remaining fields. Empty/default values without a session or after a caught failure |
 | `getPosReceiptConfig()`         | Session       | Returns public customer receipt metadata, PNG logo data URL, and `networkPrinterConfigured` boolean for POS terminals without exposing LAN host/port, CLABE, tolerance, or ESC/POS raster bytes |
 | `saveSettings(data)`            | Owner         | Accepts partial CLABE, nonnegative safe-integer `cashCountToleranceCents` up to 100,000,000,000,000 cents, receipt metadata, `receiptShowLogo`, PNG logo (up to 384×192 px and 64 KB) and monochrome raster, and LAN IPv4 printer settings; preserves omitted settings and returns success/error/fieldErrors |
 | `printPosReceiptNetworkAction(input)` | `sales.create` | Reconstructs `PRE_CHECK` (`UNPAID` in open jornada) or `RECEIPT` (`PAID`) items/totals authoritatively from PostgreSQL, encodes ESC/POS with an optional logo raster and an at-most-once cash-drawer pulse for configured cash receipts, and sends over TCP/9100 to the saved private LAN IPv4 printer |
@@ -439,7 +442,7 @@ comparisons, metrics, statistics and report data.
 | [`lib/auth-types.ts`](../lib/auth-types.ts)                               | User roles and session authentication mode; unknown roles are rejected                                                                                                               |
 | [`lib/permissions.ts`](../lib/permissions.ts)                             | Route rules, capability catalog, role defaults and configuration helpers                                                                                                             |
 | [`lib/action-tracker.ts`](../lib/action-tracker.ts)                       | trackAction counts pending actions; hasPendingActions reads the count; subscribeActionsIdle drains deferred realtime refreshes                                                          |
-| [`lib/realtime/`](../lib/realtime/)                                      | Post-commit topic broker, permission filtering and SSE client hooks (`useTopicRevision`, `useRealtimeTopics`); see the [SSE guide](realtime.md)                                          |
+| [`lib/realtime/`](../lib/realtime/)                                      | Post-commit topic broker, serialized debt snapshots, permission filtering and SSE hooks (`useTopicRevision`, `useRealtimeTopics`, `useDebtAccountsSnapshot`); see the [SSE guide](realtime.md) |
 | [`lib/device-settings.ts`](../lib/device-settings.ts)                     | useDeviceSettings (`deviceName`, `receiptPrintMode`, `receiptPaperWidth`), setters, `markHydrated`, and `useDeviceSettingsHydration`               |
 | [`lib/printing/`](../lib/printing/index.ts)                               | Receipt builder, PNG/monochrome logo validator & Floyd-Steinberg rasterizer, anti-SSRF LAN IPv4 checks, ESC/POS encoder, TCP/9100 transport, and `setting` helper     |
 | [`lib/store.ts`](../lib/store.ts)                                         | useStore count/userName/subMenu and their setters/reset, persisted in app-storage                                                                                                    |
@@ -472,6 +475,5 @@ error contract and compare persisted domain snapshots around rejected writes.
 Property checks use independent integer accounting for cash closures, customer
 balances, collections and recipe quantities. PostgreSQL locks order competing
 operations; E2E cases retain real requests across permission and state changes.
-See [Testing](testing.md) for selection, seed/path replay and known blocking
-regressions. Coverage does not change the action interfaces or resolve the
-confirmed-total and CLABE defects documented above.
+See [Testing](testing.md) for selection, seed/path replay and blocking regressions,
+including confirmed debt totals, live history and role-based CLABE access.

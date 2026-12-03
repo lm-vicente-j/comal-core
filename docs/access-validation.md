@@ -17,6 +17,8 @@ approval. Shared helpers for other domain tests do not replace those flows.
 | Adversarial access | `tests/adversarial/access-adversarial.test.ts` | Link-request deduplication, rate limits and migration readiness |
 | Browser access | `tests/e2e/05-auth.spec.ts`, `06-access.spec.ts` | Real owner login, wrong credentials, browser approval, revocation, role changes, PIN clearing and responsive geometry |
 | Open-request permission changes | `tests/e2e/105-permissions.adversarial.spec.ts` | Held requests across revocation and PAID/DEBT transitions, role-specific responses and unchanged unauthorized amounts/quantities |
+| Shared CLABE | `tests/e2e/104-transfer.adversarial.spec.ts` | STAFF and SUPERVISOR can read the configured CLABE in POS and debt transfer confirmations at 320px and 1280px |
+| Recount visibility | `tests/e2e/89-cash-history-regressions.adversarial.spec.ts` | History hides Recontar without `jornada.reconcile`; server writes retain independent permission checks |
 
 ADMIN can edit debt in an open jornada; paid sales remain immutable for every
 role. Creating credit and collecting debt use separate capabilities. Supervisor
@@ -37,7 +39,7 @@ npm run test:e2e -- tests/e2e/05-auth.spec.ts tests/e2e/06-access.spec.ts tests/
 
 Prepare the separate integration and E2E databases before database-backed runs.
 Files sharing a database execute sequentially. See [Testing](testing.md) for
-complete commands, guards, standard/intensive profiles and known failures.
+complete commands, guards, standard/intensive profiles and regression coverage.
 
 ## Evidence and limits
 
@@ -45,8 +47,7 @@ Access panel captures use `ci_results/access-screens/`. Browser screenshots,
 traces, HTML/JSON and explicit attachments use `ci_results/`; CI uploads that
 root and retains results for seven days. Screenshots are generated artifacts.
 
-The complete [validation record](testing.md#issue-60-validation-2026-11-26)
-records 479 passing Vitest tests, 39 verified intensive checks and two ordinary
-mobile layout failures. The configured-CLABE cases for staff collectors are
-ordinary blocking regressions. Their failed assertions fail the browser suite
-and CI; the test counts do not certify a deployment.
+GitHub Actions reports the results for each commit and uploads failure evidence.
+Configured-CLABE and permission cases are ordinary blocking regressions; their
+failed assertions fail the browser job. Test coverage does not replace UX
+validation in a real business or certify a deployment.

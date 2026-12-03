@@ -5,6 +5,10 @@ test database. Playwright exercises browser flows against a separate database
 and app server. Authentication and revalidation are mocked in database tests;
 domain database operations are real.
 
+Use the GitHub Actions run and uploaded artifacts for the exact commit under
+review. Dated validation sections below describe historical checkpoints; their
+counts and observations do not establish the status of the current revision.
+
 ## Test folders and commands
 
 All test folders have one level. Shared support files live in `tests/helpers/`.
@@ -316,21 +320,21 @@ Every count form must offer 50-cent coins and omit 5/10/20-cent coins.
 `cash-counts.test.ts` also rejects those removed denominations on the server,
 including zero quantities, before any opening, interim or closing write.
 
-Three cash-review defects remain unresolved. Their browser tests are ordinary
-blocking regressions. Failed behavioral assertions fail the browser suite and CI.
+Cash-review browser tests are ordinary blocking regressions. Failed behavioral
+assertions fail the browser suite and CI.
 
 | Severity | Regression and reproduction | Coverage |
 | --- | --- | --- |
-| High | Open a debt cash checkout at $25, then change the debt and customer balance to $50 in another terminal. Confirm the old $25 dialog. `payAccount` accepts only IDs and method, so it settles $50 without validating the confirmed total. The fixture simulates the external committed edit using SQL; the browser performs the real collection. | `25-debtors.spec.ts`: `does not settle a debt whose amount changed after cash confirmation opened` |
-| Medium | In Historial, Recontar an existing count, save and dismiss its receipt. The database has the new count, but `History` retains its initial state after `router.refresh`, leaving rows stale. | `89-cash-history-regressions.adversarial.spec.ts`: `history includes the new recount after dismissing its receipt` |
-| Low | Revoke SUPERVISOR `jornada.reconcile` while retaining cash view. Today correctly hides Recuento, but Historial still offers Recontar. The action rejects saving, so this is a misleading control rather than a permission bypass. | `89-cash-history-regressions.adversarial.spec.ts`: `view-only supervisor cannot start a recount from history` |
+| High | Open a debt cash checkout at $25, then change the debt and customer balance to $50 using SQL without an SSE notification. Confirm the old dialog; the server must reject the stale total and preserve the debt and balance. | `25-debtors.spec.ts`: `does not settle a debt whose amount changed after cash confirmation opened` |
+| Medium | In Historial, Recontar an existing count, save and dismiss its receipt. The persisted new count must appear through the live history update. | `89-cash-history-regressions.adversarial.spec.ts`: `history includes the new recount after dismissing its receipt` |
+| Low | Revoke SUPERVISOR `jornada.reconcile` while retaining cash view. Both Today and Historial must hide recount controls. The server independently checks write permission. | `89-cash-history-regressions.adversarial.spec.ts`: `view-only supervisor cannot start a recount from history` |
 
-The fourth known defect affects transfer confirmation: STAFF and SUPERVISOR
-cannot read a configured business CLABE through `getSettings`. The parameterized
+Transfer confirmation exposes the configured business CLABE to STAFF, SUPERVISOR
+and ADMIN; only ADMIN can edit it. The parameterized
 `104-transfer.adversarial.spec.ts` exercises both roles in POS and Deudores at
 320×480 and 1280×800. Each case verifies real login, saved configuration and an
 enabled transfer dialog before checking that the configured CLABE is visible.
-The four known defects account for eleven ordinary blocking cases across these
+These four behaviors account for eleven ordinary blocking cases across these
 browser specs. None uses `test.fail`, `skip` or `fixme` annotations.
 The review found related scopes in #35 (count history), #44 (permissions),
 #27 (atomic collection) and #60 (concurrency testing), without a dedicated
@@ -354,10 +358,12 @@ its jornada, customer, product and ingredient, restores permission overrides and
 the previously open jornada, and closes every extra browser context. Immutable
 counts remain as closed fixture history; cleanup never disables their trigger.
 
-Debt/payment retries reuse the same sale IDs after a lost response. Sale creation
-has no idempotency key: recovery reloads the persisted order before continuing,
-rather than replaying an indistinguishable new product order. Initial double
-confirmation is exercised in all three transport flows.
+Debt conversion retries reuse the same sale IDs after a lost response. SSE
+blocks or dismisses confirmation for a collection that already committed;
+uncommitted payments remain retryable. Sale creation has no idempotency key:
+recovery reloads the persisted order before continuing rather than replaying
+an indistinguishable new product order. All three transport flows check that
+a double click sends one mutation.
 
 The [#60 testing issue](https://github.com/lm-vicente-j/comal-core/issues/60)
 tracks this coverage. Tests asserting newly discovered defects remain ordinary
@@ -636,7 +642,7 @@ asserts the displayed text and the menu's horizontal bounds at 320px.
 Unannotated regression failures remain blocking. Tracking a failure in an issue
 does not authorize skipping it, filtering it out or suppressing its exit status.
 The documented cash-review and CLABE tests are ordinary blocking regressions.
-Keep their assertions active while the four application defects remain unresolved.
+Keep their assertions active so regressions fail CI.
 
 The initial hosted integration run on Node 24 / PostgreSQL 16 reproduced five
 legacy-sale guard/revalidation failures in
@@ -729,7 +735,8 @@ behavior, and counts are not release guarantees.
 
 ### Blocking mobile regressions
 
-These two layout defects remain ordinary failures, without `skip` or `test.fail`:
+The checkpoint reproduced these two layout failures. Their regression
+assertions remain ordinary blocking tests:
 
 | Severity | Reproduction and observed behavior | Regression |
 | --- | --- | --- |
@@ -738,7 +745,8 @@ These two layout defects remain ordinary failures, without `skip` or `test.fail`
 
 The pagination case in that file filters eleven fixture products, removes one,
 waits for modal exit cleanup and restores it without reopening the selector.
-It passes. Running the entire round-3 file still fails on the two layout cases:
+At that checkpoint, pagination passed and the complete round-3 file reproduced
+the two layout failures. Run its current regression cases with:
 
 ```bash
 npm run test:e2e -- tests/e2e/97-adversarial-mobile-r3.adversarial.spec.ts --project desktop
@@ -747,9 +755,9 @@ npm run test:e2e -- tests/e2e/97-adversarial-mobile-r3.adversarial.spec.ts --pro
 These findings concern the mobile UX area of closed
 [#66](https://github.com/lm-vicente-j/comal-core/issues/66), whose body does not
 include these exact reproductions. No dedicated matching issue was found in the
-issue search. Coverage and unresolved status are recorded under
-[#60](https://github.com/lm-vicente-j/comal-core/issues/60). The four known
-cash/POS defects documented above also remain unresolved.
+issue search. The checkpoint's coverage and findings are recorded under
+[#60](https://github.com/lm-vicente-j/comal-core/issues/60). Current cash/POS
+regression contracts are documented above.
 
 ## Isolated installation and canonical-origin checks (#64)
 
@@ -808,7 +816,7 @@ before path redirects, duplicate original headers, and rejected upgrade cleanup
 and errors. Ingress tests use loopback sockets; a child process isolates the
 socket-error test.
 
-The latest server run passed **576 tests across 59 files**, including forwarding
+That checkpoint passed **576 tests across 59 files**, including forwarding
 rejection with incomplete HTTPS configuration and the query-timeout regression.
 The production installation suite passed **7 cases**; the focused HTTP regressions
 passed **2 cases**. An earlier development smoke passed **5 cases**, including
@@ -839,10 +847,9 @@ reproduced five ordinary failures. Their assertions remain unchanged:
 | `97-adversarial-mobile-r3.adversarial.spec.ts`: chip-row bounds | Existing short-viewport layout failure described above. |
 | `97-adversarial-mobile-r3.adversarial.spec.ts`: long Jornada name | Existing 320px overflow described above. |
 
-Baseline traces and error contexts are in `ci_results/issue64-baseline/`. These
-failures remain separate from installation verification, with no new skips,
-expected-failure annotations, or fixes. Existing CLABE and cash/POS expected
-failures remain documented above.
+Baseline traces and error contexts are in `ci_results/issue64-baseline/`.
+That baseline did not change application behavior or add skips or expected-failure
+annotations. Current CLABE and cash/POS regression contracts are documented above.
 
 A separate baseline run of `105-permissions.adversarial.spec.ts` produced
 16 passes, including setup, and five Chromium `Network.getResponseBody` failures
@@ -980,20 +987,33 @@ The SSE regressions cover authenticated connections, permission filtering,
 replay and refresh behavior. See the [SSE guide](realtime.md) for the protocol
 and deployment limits.
 
+`111-debtors-realtime.spec.ts` uses three independent authenticated browser
+contexts: a writer, a desktop cash collector and a mobile transfer collector.
+Real POS actions create a second debt and then collect the customer's accounts.
+The two open confirmations must update within two seconds of the persisted remote
+write and invalidate the captured cash/transfer confirmation. Settlement must
+disable the updated confirmation or dismiss it within the same bound; the live
+list then removes the settled row and dismisses any remaining dialog.
+The test asserts no viewer document navigation, zero remaining customer balance,
+two paid notes and one collection UUID. The stale-total case in
+`25-debtors.spec.ts` separately uses SQL without publishing SSE to verify that
+server confirmation remains authoritative when no notification reaches the UI.
+The response-loss cases in `103-pos.adversarial.spec.ts` require SSE to block or
+dismiss a committed debt collection instead of offering a second confirmation;
+uncommitted operations must still release their controls for an explicit retry.
+
 | Suite | Coverage |
 | --- | --- |
-| `tests/unit/issue72-realtime-client.adversarial.test.ts` | Initial snapshot catch-up, browser Back/Forward cache restoration, incomplete frames, action deferral, idle connections, revocation and hidden-tab reconnects |
-| `tests/unit/issue72-realtime-broker.adversarial.test.ts` | Authorized replay, invalid and expired cursors, changes during setup, session revocation and pending or failed permission reloads |
+| `tests/unit/issue72-realtime-client.adversarial.test.ts` | Initial catch-up, immediate debt snapshots during pending actions, malformed snapshot rejection, Back/Forward cache restoration, incomplete frames, idle connections, revocation and hidden-tab reconnects |
+| `tests/unit/issue72-realtime-broker.adversarial.test.ts` | Authorized replay, serialized debt snapshot publication, invalid and expired cursors, changes during setup, session revocation and pending or failed permission reloads |
 | `tests/unit/issue72-realtime-route.adversarial.test.ts` | Authentication, session expiry, keepalives without database reads, cleanup, authorization changes during setup, slow consumers and empty-header cursor fallback |
 | `tests/integration/issue72-realtime.test.ts` | Topic publication after persisted writes, no events after validation or commit failure, and shift status/cash notifications |
 | `tests/e2e/110-issue72-realtime.adversarial.spec.ts` | No data requests over 11 idle seconds, selective updates between terminals, customer creation and name/alias edits in desktop/mobile POS, and selected payroll employee updates |
+| `tests/e2e/111-debtors-realtime.spec.ts` | Three independent terminals, two-second updates to open cash/transfer confirmations, invalidated received cash, remote collection and persisted balances |
 
-Validation passed 674 Vitest tests across 74 files, including 21 SSE unit
-regressions and three post-commit integration tests. Four browser scenarios
-passed in focused runs, with authentication setup also passing. The POS cases
-set widths of 1280 and 360 pixels within the desktop Playwright project; this
-is focused coverage, not a full browser-suite result. TypeScript, ESLint and
-`git diff --check` passed.
+The POS and debt cases set their own desktop/mobile widths within the desktop
+Playwright project. GitHub Actions runs every configured browser case and
+reports results for each commit; the coverage table does not report an outcome.
 
 With isolated test databases configured, run the focused checks:
 
@@ -1001,4 +1021,5 @@ With isolated test databases configured, run the focused checks:
 npm test -- --project unit issue72-realtime
 npm test -- tests/integration/issue72-realtime.test.ts
 npm run test:e2e -- tests/e2e/110-issue72-realtime.adversarial.spec.ts --project desktop
+npm run test:e2e -- tests/e2e/111-debtors-realtime.spec.ts --project desktop
 ```

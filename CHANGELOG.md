@@ -5,13 +5,17 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.11.2` does not establish
+The repository has no release tags. Package version `0.11.3` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Three-terminal browser coverage for immediate SSE updates to open desktop cash
+  and mobile transfer debt confirmations, invalidated received amounts, remote
+  collection and persisted balances without viewer navigation.
 
 - Authenticated Server-Sent Events endpoint (`GET /api/events`) and in-process
   post-commit topic broker (`lib/realtime/topics.ts`, `lib/realtime/broker.ts`)
@@ -127,6 +131,19 @@ is defined.
 
 ### Fixed
 
+- Expose CLABE to every authenticated role while keeping edits restricted to ADMIN.
+- Refresh open transfer dialogs after settings SSE notifications.
+- Refresh cash-count history through SSE with its applied filters and current
+  page, hide Recontar without reconcile permission, and preserve count dialogs
+  while history changes.
+- Refresh open debt confirmations through SSE, invalidate received cash and
+  transfer confirmation when accounts change, and validate the confirmed total
+  under sale/debt row locks before collecting.
+- Send bounded current debt snapshots directly over SSE after conversion,
+  collection, quantity changes and cancellation. Serialize snapshot publication,
+  discard superseded reads, and use an authenticated uncached recovery endpoint
+  so open confirmations do not wait for broader page refreshes.
+
 - Contain absolutely positioned form controls within the shared dashboard scroll
   panel so module content cannot create an outer document scrollbar or scroll
   beyond the menu, including before hydration and with keyboard navigation.
@@ -202,6 +219,8 @@ is defined.
 
 ### Changed
 
+- Set the package version to `0.11.3` for shared CLABE access, recount permissions
+  and live cash-count and debt confirmation updates.
 - Set the package version to `0.11.2` for dashboard scroll containment and
   blocking cash/POS regressions.
 - Treat all eleven browser cases for outdated debt confirmation, cash-count

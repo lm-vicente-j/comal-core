@@ -1,19 +1,28 @@
 # Operational synchronization and SSE
 
 Connected terminals receive notifications after saved changes and refresh only
-the affected views. Two HTTP channels serve different purposes:
+the affected views. HTTP channels serve different purposes:
 
 - **Server Actions and RSC requests** read and write application data. Actions
   retain their authorization, validation and transaction rules; operations that
   require idempotency or advisory locks enforce them on the server.
 - **The SSE stream (`GET /api/events`)** sends permission-filtered topic
-  notifications. The browser uses those topics to request current data.
+  notifications and bounded current debt-account snapshots. Open debt payment
+  dialogs apply snapshots immediately; other consumers request affected data.
+- **Critical debt reads (`GET /api/debts/:customerId`)** load open confirmations
+  and recover after reconnects or notifications without a snapshot. This endpoint
+  is authenticated, checks current terminal/session access and never caches data.
 
 An established idle dashboard connection sends no periodic data requests and
 causes no background database queries. Keepalive comments keep the transport
 open without reading PostgreSQL.
 
 ## End-to-end update lifecycle
+
+POS views subscribe to the `sales` topic through their route refresh. Creating,
+editing, cancelling or settling a table, guest or registered-customer order
+publishes after commit. The selected account and its unconfirmed checkout receive
+the updated server snapshot without document navigation.
 
 ```mermaid
 sequenceDiagram
@@ -38,9 +47,15 @@ sequenceDiagram
     TerminalB->>Action: "Selective HTTP read (router.refresh() or paginated POST)"
 ```
 
+Debt mutations use `publishDebtChange` to read and publish the affected customer's
+current accounts after commit. Open confirmations apply that SSE snapshot
+directly, before the coalesced route refresh. Initial and recovery reads use
+`GET /api/debts/:customerId`.
+
 ### Post-commit invariant
 
 Server Actions call [`publishChange`](../lib/realtime/broker.ts),
+[`publishDebtChange`](../lib/realtime/broker.ts),
 [`notifyRolePermissionsChanged`](../lib/realtime/broker.ts) and
 [`revokeRealtimeSessions`](../lib/realtime/broker.ts) only after the database
 write succeeds or an explicit transaction commits. Failed validation,
@@ -75,13 +90,15 @@ to that parameter. Invalid or expired cursors request a full resync.
 
 ### Wire events
 
-Frames carry topic names, timestamps, cursor state and control reasons. They
-contain no monetary amounts, customer names or credentials:
+Frames carry topic names, timestamps, cursor state and control reasons. Debt
+change frames may also include the affected customer's ID and current notes
+(`id`, `saleId`, safe-integer `amount` in cents), visible only to authorized debt
+subscribers. They contain no customer names or credentials:
 
 | Event | Payload | Purpose |
 | --- | --- | --- |
 | `ready` | `{"instanceId":"<uuid>","seq":42,"resync":false}` | Confirms stream open and communicates cursor state |
-| `change` | `{"topics":["sales","jornada.cash"],"ts":1733200000000}` | Notifies authorized domain topics changed post-commit |
+| `change` | `{"topics":["sales","jornada.cash"],"ts":1733200000000}` with optional `debtAccounts: { customerId, accounts }` | Notifies authorized domains and immediately updates open debt confirmations after commit |
 | `resync` | `{"reason":"cursor_expired" \| "instance_changed" \| "invalid_cursor","ts":...}` | Tells the client to refresh active route RSC and mounted lists |
 | `auth_revoked` | `{"reason":"session_revoked" \| "session_expired","ts":...}` | Terminates client retries and forces `router.refresh()` |
 | `: keepalive` | *(SSE comment)* | Keeps idle proxies/NAT connections alive every 25 s |
@@ -95,12 +112,12 @@ writing any frame:
 | Topic | Server authorization (`canReceiveTopic`) | Post-commit publishers | Client subscribers |
 | --- | --- | --- | --- |
 | `sales` | Any signed-in user | `createSale`, `closeAccountAction`, `cancelSaleAction`, `updateSaleQuantity`, `toDebt`, `payAccount` | `/pos` (RSC), `/admin/jornada` (RSC) |
-| `debtors` | Any signed-in user | `createSale` (`DEBT`), `cancelSaleAction` / `updateSaleQuantity` (active debt), `toDebt`, `payAccount` | `/debtors` (RSC + `getAllDebtors`), `/admin/reports` |
+| `debtors` | Any signed-in user | `createSale` (`DEBT`), `cancelSaleAction` / `updateSaleQuantity` (active debt), `toDebt`, `payAccount` | `/debtors` (RSC + `getAllDebtors` + open debt confirmations), `/admin/reports` |
 | `products` | Any signed-in user | `saveProduct`, `deleteProduct`, `setProductActive`, `setSupplyActive` | `/pos` (RSC), `/admin/menu` (`getProductPage`) |
 | `customers` | Any signed-in user | `saveCustomer`, customer-linked sales/debts | `/pos` (RSC + open customer picker), `/admin/crm`, `/debtors`, `/admin/statistics`, `/admin/reports` |
-| `settings` | Any signed-in user | `saveSettings` | `/pos` (RSC), `/admin/settings` (RSC), `/admin/jornada` (RSC) |
+| `settings` | Any signed-in user | `saveSettings` | `/pos` (RSC), `/admin/settings` (RSC), `/admin/jornada` (RSC), open transfer confirmation CLABE |
 | `jornada.status` | Any signed-in user | `openJornada`, `closeJornada` | Layout (`JornadaBanner` RSC), `/pos`, `/debtors`, `/expenses` (`hasOpenJornada`), `/admin/roster` (`hasOpenJornada`), `/admin/jornada`, `/admin/savings` |
-| `jornada.cash` | `jornada.viewCash` or `jornada.reconcile` | Shift lifecycle, `recordCashCount`, `recordCashHandover`, `PAID` sales/collections, `saveExpense`, `saveSalaryPayment`, savings cash transfers | Layout (`JornadaBanner` RSC only when `jornada.viewCash`), `/admin/jornada` (RSC), `/admin/savings` (`getSavingsOverview`) |
+| `jornada.cash` | `jornada.viewCash` or `jornada.reconcile` | Shift lifecycle, `recordCashCount`, `recordCashHandover`, `PAID` sales/collections, `saveExpense`, `saveSalaryPayment`, savings cash transfers | Layout (`JornadaBanner` RSC only when `jornada.viewCash`), `/admin/jornada` (RSC + count history), `/admin/savings` (`getSavingsOverview`) |
 | `inventory` | `inventory.manage` or `catalog.manage` | `saveSupply`, `setSupplyActive`, `createSale`, `cancelSaleAction`, `updateSaleQuantity` | `/admin/inventory`, `/admin/menu` (table + supply picker) |
 | `expenses` | `reports.operational`, or `expenses.create` when `meta.actorId === userId` | `saveExpense`, `performSavingsOperation` (`spend`) | `/expenses` (`getExpenses`) |
 | `savings` | `ADMIN` (`savings.manage`) | `performSavingsOperation`, `saveMovement`, `addContribution`, `saveGoal`, `cancelGoal` | `/admin/savings` (overview, goals, movements, pickers) |
@@ -113,6 +130,34 @@ writing any frame:
 `jornada.status` is available to every signed-in operator. Cash notifications
 require `jornada.viewCash` or `jornada.reconcile`; the shared layout refreshes
 cash data only for operators with `jornada.viewCash`.
+
+Open debt payment dialogs subscribe to `debtors` and `jornada.status`, reload
+the selected customer's current accounts and ignore superseded reads. Live debt
+snapshots update open confirmations directly from the SSE frame, bypassing the
+120 ms coalescing and in-flight action deferral used for broader route refreshes.
+The client retains snapshots only for currently subscribed customer dialogs and
+discards them on resync, disconnect cleanup, revocation and ordinary debt
+invalidations without a snapshot. A changed
+account set or amount clears received cash and dismisses transfer confirmation.
+The authenticated, uncached debt endpoint provides initial and recovery reads
+outside the Server Action queue. Other debt views retain their Server Action reads.
+Collection elsewhere removes settled customers from the live list and dismisses
+their row dialogs. Payment requests carry the confirmed total; the server locks
+sale/debt rows and rejects a mismatch even when an event is delayed.
+
+Debt conversion, collection, direct debt creation, cancellation and quantity
+changes publish the current customer snapshot after commit. Snapshot reads and
+publication are serialized so a late publisher cannot deliver an older debt
+state after a newer one. Snapshots are capped at 200 notes; larger accounts or a
+failed enrichment query send an ordinary invalidation for an authorized read.
+Reconnect replay coalesces missed topics and obtains fresh data instead of
+replaying stale monetary snapshots. Failed notification enrichment does not
+change a committed payment's result.
+
+Count history subscribes to `jornada.cash`, `jornada.status` and `permissions`.
+It reloads the applied filters and current page without changing filter drafts.
+Recount actions require `jornada.reconcile` in the interface and on the server.
+The saved-count dialog remains mounted independently of live history rows.
 
 ### Route-level `router.refresh()` scoping
 
@@ -211,6 +256,9 @@ per visible dashboard tab using `fetch("/api/events")` + `ReadableStream` +
     `listTerminalRequests()` / `RolePermissionPanel` in Access (where expiring
     terminal requests schedule a single one-shot `setTimeout` at the earliest
     `expiresAt` instead of polling).
+  - [`useDebtAccountsSnapshot(customerId, callback, options)`](../lib/realtime/client.ts)
+    applies live debt-account snapshots before topic coalescing or action
+    deferral. It retains data only while that customer's dialog is subscribed.
 
 The POS derives the selected customer's display name and alias from refreshed
 server data. Payroll reloads the selected employee when `users` changes, even
@@ -237,5 +285,5 @@ when its picker is closed. Desktop CRM submits the edited customer-name field.
   Multiple processes need shared event delivery before they can provide the
   same synchronization guarantees.
 
-See [Testing](testing.md#server-driven-synchronization-72-2026-12-03) for focused
-regressions and validation results.
+See [Testing](testing.md#server-driven-synchronization-72-2026-12-03) for
+regression coverage and commands.

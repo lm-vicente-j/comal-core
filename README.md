@@ -85,14 +85,14 @@ Forecasts and historical recipe profit are also outside the implementation.
 See [Business rules](docs/business-rules.md) for current behavior and known limits.
 
 The [cash and POS checks](docs/testing.md#cash-lifecycle-and-pos-review-2026-11-26)
-record four unresolved defects: debt collection with an outdated confirmed amount,
-stale recount history, recount controls without permission, and a configured CLABE
-hidden from staff collectors. All eleven browser scenarios covering these defects
-are ordinary blocking tests; their failures fail the browser suite and CI.
+enforce confirmed debt amounts, live count history, recount permissions and CLABE
+visibility for authenticated roles. Open debt confirmations and count history
+follow SSE updates from other terminals. All eleven regression scenarios are
+ordinary blocking tests; their failures fail the browser suite and CI.
 
 The mobile Jornada user menu displays up to 12 characters of the shift opener's
 name, followed by `...` for longer names. See the
-[current test results](docs/testing.md#issue-60-validation-2026-11-26).
+[regression coverage](docs/testing.md#ci-regression-tracking).
 
 ## Technology
 
@@ -321,10 +321,10 @@ or `CHROMIUM_EXECUTABLE_PATH`.
 Reports, screenshots, traces, benchmark measurements and generated counterexamples
 are stored under the ignored `ci_results/` root. CI uploads that root for each test
 job and retains the artifacts for seven days. The
-[issue #72 validation](docs/testing.md#server-driven-synchronization-72-2026-12-03)
-records **674 passing Vitest tests** and four focused browser scenarios covering
-idle terminals, selective updates, desktop/mobile POS and payroll employee data.
-E2E reports record the results of each browser run.
+[SSE regression guide](docs/testing.md#server-driven-synchronization-72-2026-12-03)
+describes selective updates, idle terminals, desktop/mobile POS and three-terminal
+debt confirmation. Use the GitHub Actions run and its artifacts to assess the
+exact commit under review.
 
 `npm run build` applies database migrations before building the app.
 It changes the selected database. See [Deployment](docs/deploy.md)

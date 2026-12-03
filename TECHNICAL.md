@@ -49,15 +49,19 @@ exports retain `AnalyticsResult<T>`.
 
 Publish domain topics through `lib/realtime/broker.ts` only after a successful
 write or transaction commit. Failed validation and rolled-back transactions
-must emit no notification. Keep writes and data reads in HTTP Server Actions
-and RSC requests; SSE carries invalidation signals, not domain records.
+must emit no notification. Use Server Actions for mutations and list reads.
+Debt mutations call `publishDebtChange` after commit to serialize current-account
+snapshots and publication. SSE carries domain topics and up to 200 current debt
+notes; open payment dialogs apply those snapshots immediately. Authenticated,
+uncached `GET /api/debts/:customerId` provides initial and recovery reads.
 
 `AutoRefresh` refreshes Server Components when a topic affects the layout or
 active route. Give client lists and pickers explicit topics through
 `useTopicRevision` or `useRealtimeTopics`. Disabled pickers do not fetch in the
 background. Wrap action promises with `trackAction` when refreshes must wait for
 them; `subscribeActionsIdle` drains pending refreshes when the counter reaches
-zero. After a local mutation, call the affected list's `refresh()`;
+zero. Critical debt snapshots bypass action deferral. After a local mutation,
+call the affected list's `refresh()`;
 `router.refresh()` alone does not reload client-owned pages. See
 [Operational synchronization and SSE](docs/realtime.md).
 
@@ -113,6 +117,9 @@ runtime. Keep bcrypt, role-aligned credential verification and failed-attempt
 lockout in `lib/auth.ts`, `lib/auth-credentials.ts` and `lib/auth-lockout.ts`,
 and route/role helpers in `lib/permissions.ts`.
 
+Every authenticated role can read CLABE; only ADMIN can edit it. Open transfer
+dialogs reload it after settings notifications. `getSettings` returns full
+settings only to ADMIN; other roles receive CLABE and defaults for other fields.
 Business settings use `setting` and `lib/actions/settings.ts`: `CLABE` and
 `CASH_COUNT_TOLERANCE_CENTS` (integer cents, zero by default). Partial updates
 preserve omitted settings. `setting` also stores ephemeral
@@ -133,7 +140,9 @@ and the desktop banner. See [Pagination](docs/pagination.md) for list state and
 the exceptions for operational snapshots and full exports.
 
 `usePaginationFocus` tracks the list or picker that owns pagination focus.
-Keep `data-pagination-focus-scope` on the dashboard content, excluding the
+Keep the dashboard scroll viewport positioned with `relative` so hidden form
+controls cannot extend the outer document. Keep `data-pagination-focus-scope`
+on the dashboard content, excluding the
 sidebar. Restoration waits for nested dialogs to close and cancels when its
 scope is removed or the route changes. Use the documented
 [focus regression cases](docs/testing.md#pagination-focus-regressions) to check
@@ -184,14 +193,16 @@ breakpoint, payment and legacy-data coverage. Restore permissions and jornada
 state, release fixture reservations, and close extra contexts after failures.
 Never disable immutable-count triggers for cleanup.
 
-Unannotated failures remain blocking. The three cash-review tests and the
-parameterized CLABE defect use documented `test.fail` annotations immediately
-before their known failing assertion; remove each annotation with its fix.
-Fixture failures and unexpected passes still fail the run. The two
-[mobile layout regressions](docs/testing.md#issue-60-validation-2026-11-26) remain
-ordinary failures and must not be hidden by retries, skips or new annotations.
+Regression assertions remain ordinary blocking tests. Confirmed debt totals,
+live count history, recount permissions and CLABE visibility have eleven
+parameterized scenarios. Do not hide failures with expected-failure annotations,
+skips or retries. The three-terminal debt test requires open confirmations to
+update within two seconds of a persisted remote write. Response-loss coverage
+requires a committed collection to disable or dismiss confirmation; operations
+that did not commit must remain retryable.
 
-Keep timing thresholds in the benchmark runner. Source-text checks in older
+Keep performance benchmarks in the benchmark runner. Use bounded waits for
+observable synchronization contracts. Source-text checks in older
 adversarial files need equivalent runtime coverage before retirement. Reports,
 captures, traces and minimized counterexamples belong in ignored `ci_results/`,
 which is excluded from lint and TypeScript discovery and uploaded by CI.

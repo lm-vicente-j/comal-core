@@ -135,10 +135,12 @@ pagination bar.
 Cash requires a received amount and sufficient funds.
 Transfer requires manual confirmation that the money was received.
 
-The payment dialog loads its selected debt amounts when opened. A reproduced
-defect allows collection to settle a changed database amount without validating
-the total shown in that dialog. The cash-change display can therefore be stale.
-See [Testing](testing.md#cash-lifecycle-and-pos-review-2026-11-26).
+The payment dialog loads its debt amounts when opened and subscribes to debt
+and shift SSE notifications while open. Changed accounts update the total,
+clear received cash and dismiss transfer confirmation so the operator reviews
+the current debt. Collection submits the confirmed total for transactional
+server validation. A collection elsewhere removes the settled customer from the
+live list and dismisses that row's payment dialog.
 
 Collection needs an OPEN jornada. The receipt counts in that jornada's cut.
 The interface blocks collection without an open jornada.
@@ -271,11 +273,11 @@ Dismissal restores keyboard focus to the launcher or the Jornada panel, and
 a capture whose shift closed elsewhere explains that the jornada is closed.
 Operators without jornada capabilities see status without editing controls.
 
-Two history defects remain: a saved recount may not appear until filtering or
-reloading, and **Recontar** remains visible to a Supervisor without reconcile
-permission even though the server rejects saving. The
-[review record](testing.md#cash-lifecycle-and-pos-review-2026-11-26) documents
-both reproductions and their ordinary blocking tests.
+History reloads its applied filters and current page after cash, shift or
+permission SSE notifications. Draft filters stay unchanged. **Recontar** is
+visible only with `jornada.reconcile` for an INTERIM count in the active jornada.
+The count dialog stays mounted while live history changes, preserving its saved
+receipt until dismissal.
 
 ## Settings
 
@@ -286,6 +288,8 @@ keeping content scrolling inside the panel without moving the menu or creating
 an outer document scrollbar, including before hydration and during keyboard scrolling.
 PostgreSQL stores the CLABE, cash-count tolerance, receipt header/footer, default
 paper width, processed logo and optional LAN ESC/POS printer configuration.
+Every authenticated role can read CLABE in transfer confirmation; only ADMIN
+can edit it. Open transfer dialogs reload CLABE after settings notifications.
 **Solo nombre del negocio, sin logotipo** hides the logo in previews and both
 print modes while preserving the uploaded image. Uploads accept PNG, JPEG or WebP
 up to 2 MB and produce a monochrome PNG/raster up to 384×192 pixels.
@@ -332,10 +336,13 @@ cross-jornada debt collection, response loss, independent terminals, revoked
 permissions, catalog deactivation and inventory restoration. Their 320×480 and
 1280×800 viewports are explicit loops in the desktop project.
 
-Four cash/POS defects have eleven ordinary blocking browser cases. Mobile layout
+Confirmed debt amounts, history refresh, recount permissions and CLABE visibility
+have eleven ordinary blocking browser cases. A three-terminal browser test checks
+live cash and transfer confirmations on desktop and mobile within two seconds of
+the persisted remote write, without reloading. Mobile layout
 checks require the POS chip row to fit its short-screen wrapper and compact
 operator labels to fit the Jornada user menu. The focused desktop/mobile
-validation passed 29 cases; product and navigation follow-up passed 10. See
+coverage includes product saves, navigation and refresh races. See
 [Testing](testing.md#desktop-navigation-and-fixture-validation-2026-12-03) for
 coverage and verified results. Captures and traces are CI artifacts under
 `ci_results/`; they are not committed documentation assets.

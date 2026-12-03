@@ -29,10 +29,10 @@ flowchart TB
         I --> N["Next.js normalization and routing"]
         N --> P["proxy.ts<br/>Origin, readiness, session and route permissions"]
         N -->|"Excluded assets"| S["Static, image and icon handlers"]
-        P --> R["Server Components, Server Actions, Auth.js and /api/events SSE<br/>Independent readiness, authorization and input checks as required"]
+        P --> R["Server Components, Server Actions, Auth.js and API routes<br/>SSE events and debt recovery reads; independent authorization checks"]
         P -. "Data for readiness and session checks" .-> D["Prisma client and pg adapter"]
         R -. "Server-side reads and writes" .-> D
-        R -. "Post-commit invalidation topics" .-> B
+        R -. "Post-commit topics and bounded debt snapshots" .-> B
     end
     B -->|"HTTP writes/reads and GET /api/events SSE"| I
     R -->|"HTML, RSC data, JSON, SSE or redirect"| B
@@ -97,7 +97,8 @@ handlers through [`app/api/auth/[...nextauth]/route.ts`](app/api/auth/[...nextau
 | `lib/auth.ts`, `lib/auth-credentials.ts`, `lib/auth-lockout.ts`, `app/auth.config.ts` | Credentials provider, role verification, login lockout, JWT and session callbacks |
 | `lib/permissions.ts`, `lib/server-permissions.ts`, `lib/auth-types.ts` | Route access, capability catalog, current server authorization and role types |
 | `app/api/events/route.ts`, `lib/realtime/` | Authenticated SSE operational sync endpoint, post-commit topic broker, permission matrix and client hooks |
-| `lib/action-tracker.ts` | Client counter of pending Server Actions (`trackAction`, `subscribeActionsIdle`) |
+| `app/api/debts/[customerId]/route.ts` | Authenticated, uncached initial and recovery reads for debt confirmations |
+| `lib/action-tracker.ts` | Client counter of tracked requests (`trackAction`, `subscribeActionsIdle`) |
 | `lib/prisma.ts` | Runtime client, connection pool and development singleton |
 | `lib/database-env.ts` | Runtime and migration URL selection, including isolated Preview connections |
 | `lib/device-settings.ts`, `lib/store.ts` | Persisted browser UI state |
@@ -126,7 +127,7 @@ Shared helpers live in `tests/helpers/`. fast-check runs seed-controlled
 properties and minimizes failures; each database example rebuilds its fixtures.
 Reports, counterexamples, screenshots, traces and benchmark JSON use ignored
 `ci_results/`. CI jobs upload that root with seven-day retention. See
-[Testing](docs/testing.md) for commands, budgets and unresolved regressions.
+[Testing](docs/testing.md) for commands, budgets and regression coverage.
 
 
 ## Data relationships
@@ -182,7 +183,7 @@ See [Database](docs/database.md) for fields and constraints.
 | `createSale` | Sale, items, stock, guest ticket reservation and customer/debt updates share one transaction under the active shift lock |
 | `nextFreeSaleTicket`, `releaseTicketReservationAction` | Serialized per jornada with `pg_advisory_xact_lock`; reservations persist in PostgreSQL (`setting`) |
 | Checkout, quantity change or cancellation | Eligibility checks and writes share a transaction. Quantity changes and cancellations also lock the sale row |
-| `toDebt`, `payAccount` | Sale and customer ownership checks, status changes and balance updates share a transaction under the active shift lock |
+| `toDebt`, `payAccount` | Ownership checks, status changes and balance updates share the active shift transaction. Collection also locks sale/debt rows and validates the supplied confirmed total before writing |
 | `addContribution` | Allocates available savings to a goal and updates `fundingStatus` under the savings pool lock |
 | Analytics | Each result uses a `RepeatableRead` transaction. The timeout is 30 seconds |
 | Shift opening and counts | Opening is serialized. Opening, interim, handover and closing records freeze denominations, server cash summary and tolerance under the shift lock. Closing rejects UNPAID sales under that same lock |
@@ -242,12 +243,14 @@ disabled until pending additions complete and the server returns a real ID.
 `AutoRefresh` maintains an authenticated `GET /api/events` SSE connection for
 each visible dashboard tab. Server Actions publish domain topics through the
 in-process broker after writes commit. The broker filters notifications using
-each subscriber's permissions; data reads and writes remain HTTP requests.
+each subscriber's permissions. Debt changes include bounded current-account
+snapshots for open confirmations; other consumers request the affected data.
 
 The client combines events over 120 ms and defers refreshes while promises
 wrapped by `trackAction` are pending. Affected Server Components use
 `router.refresh()`; client lists and pickers subscribe through `useTopicRevision`
-or `useRealtimeTopics`. Connected idle dashboard tabs do not poll data.
+or `useRealtimeTopics`. Critical debt snapshots bypass this deferral and update
+open confirmations immediately. Connected idle dashboard tabs do not poll data.
 
 The first connection resynchronizes the rendered snapshot. Hidden tabs close
 their streams after ten seconds and catch up on return, including restoration
@@ -262,18 +265,21 @@ loads pages through POST Server Actions, ignores obsolete responses and handles
 page clamping. Mutation handlers refresh their client-owned lists explicitly.
 See [Pagination](docs/pagination.md) for the contract and consumer inventory.
 
-Jornada owns its opening, interim, handover and closing count dialog above the
-changing Today view.
+Jornada owns its opening, interim, handover, closing and recount dialog above
+the changing Today and history views.
 A refreshed server response can change the active jornada without unmounting
 the saved receipt; the operator dismisses it explicitly.
 
-Jornada Historial holds its own list state. A reproduced defect leaves that
-state unchanged after a saved recount triggers `router.refresh()`; filtering or
-reloading retrieves the new row. Debt checkout also holds a loaded account
-snapshot, while `payAccount` does not validate its confirmed total against a
-later amount change. See the
-[cash and POS review](docs/testing.md#cash-lifecycle-and-pos-review-2026-11-26)
-for these unresolved state boundaries and their browser tests.
+Jornada history subscribes to cash, shift and permission topics. Refreshes keep
+the applied filters and current page without changing filter drafts. Recount
+controls require `jornada.reconcile`.
+
+Open debt confirmations apply current accounts directly from SSE. Changed notes
+or amounts clear received cash and dismiss transfer confirmation. Snapshot reads
+and publication are serialized after commit, with a maximum of 200 notes per
+frame. Initial reads and reconnect recovery use authenticated, uncached
+`GET /api/debts/:customerId`. Collection validates the supplied confirmed total
+under row locks, independently of notification delivery.
 
 `hasOpenJornada` and `getActiveJornadaWithStats` use `React.cache` to reuse work
 within a server render. They do not cache business state across requests.
@@ -287,6 +293,8 @@ within a server render. They do not cache business state across requests.
 | Business CLABE, cash-count tolerance, receipt metadata/logo & LAN printer | PostgreSQL `setting` table, shared by terminals |
 | CSV export | Reports are formatted in the browser; count history CSV is generated by an authorized Server Action |
 
+The shared dashboard scroll viewport positions hidden form controls within its
+bounds, preventing an outer document scrollbar across modules.
 Desktop navigation starts at `lg`. Smaller screens use the bottom navigation;
 Jornada appears in the user menu. Page pagination stays above the bottom
 navigation when a list has multiple pages. Embedded pickers keep their controls
@@ -317,7 +325,8 @@ use the Preview connection variables when `VERCEL_ENV=preview`. See
 `npm ci` generates the ignored Prisma client through `postinstall`.
 `npm run build` applies migrations before building Next.js. The deployment
 guidance covers Vercel and hosting on your own server. The repository has no application Docker setup or deployment CI workflow.
-GitHub Actions runs five independent checks for PRs and pushes to `dev`/`main`:
+GitHub Actions runs five independent checks in the public repository for PRs
+targeting `main`, pushes to `main`, and manual runs from `main`:
 lint, all Vitest suites, a migration-backed production build, an
 npm dependency audit, and full Playwright browser tests. Integration, build and
 E2E each have a separate disposable PostgreSQL service and no deployment

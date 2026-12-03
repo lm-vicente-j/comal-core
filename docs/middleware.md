@@ -13,8 +13,8 @@ credentials callbacks, and signout.
 In development, Next's HMR allowlist includes the hostname from a valid
 `AUTH_URL`, including configured LAN IPs. HMR upgrades pass through the same
 header guard and then Next's upgrade handler, rather than the page/action flow
-below. Business writes and on-demand reads use conventional HTTP Server Actions
-and RSC navigation, while operational synchronization uses authenticated SSE at
+below. Business writes and on-demand reads use HTTP Server Actions, RSC and an
+authenticated debt-detail GET endpoint. Operational synchronization uses SSE at
 `/api/events` (see [Realtime SSE architecture](realtime.md)); they do not use
 WebSockets.
 
@@ -64,15 +64,18 @@ flowchart TB
         ACTION_HANDLER -->|"Rejected by framework"| RESPONSE
         ACTION_HANDLER --> ACTION["Server Action function<br/>Readiness and authorization where required<br/>Input and business validations"]
         TARGET -->|"/api/events"| EVENTS["Authenticated SSE endpoint<br/>Readiness, live authorization and topic stream"]
+        TARGET -->|"GET /api/debts/:customerId"| DEBTS["Debt confirmation recovery read<br/>Readiness, live authorization and uncached JSON"]
         TARGET -->|"/api/auth/*"| AUTH["Auth.js catch-all handlers<br/>Readiness before Auth.js<br/>CSRF, credentials and sessions"]
         PROXY -. "Readiness and session data" .-> PRISMA["Prisma and pg adapter"]
         PAGE -. "Server-side data access" .-> PRISMA
         ACTION -. "Validated reads and writes" .-> PRISMA
         EVENTS -. "Session and permission check" .-> PRISMA
+        DEBTS -. "Authorized current-account read" .-> PRISMA
         AUTH -. "Authentication data" .-> PRISMA
         PAGE --> RESPONSE
         ACTION --> RESPONSE
         EVENTS --> RESPONSE
+        DEBTS --> RESPONSE
         AUTH --> RESPONSE
         ASSET --> RESPONSE
         MISDIRECTED --> RESPONSE
@@ -138,6 +141,12 @@ The matcher checks paths, not whether a request calls a Server Action.
 An action POST may pass through the proxy. Each action still needs its own
 session/role check, input validation and business rules.
 See [Action reference](actions.md).
+
+`GET /api/debts/:customerId` checks deployment readiness and live session/terminal
+authorization before reading active debts. It returns uncached JSON for initial
+and recovery reads of payment confirmations. The endpoint validates the customer
+ID and delegates to `getCustomerDebtAccounts`; collection still uses the
+permission-checked Server Action.
 
 For `/admin/jornada`, the page accepts any of `jornada.open`, `jornada.close`,
 `jornada.reconcile` or `jornada.viewCash`. Each action checks its own capability;
