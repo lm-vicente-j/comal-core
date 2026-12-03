@@ -9,6 +9,7 @@ function safeFormatCurrency(total: number | bigint): string {
 
 import { useEffect, useRef, useState } from "react";
 import { getSettings } from "@/lib/actions/settings";
+import { useTopicRevision } from "@/lib/realtime/client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,16 +37,23 @@ export default function TransferConfirmationDialog({
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const settingsRevision = useTopicRevision(["settings"]);
 
   useEffect(() => {
     let active = true;
-    getSettings().then((settings) => {
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setClabe(null);
+      setError("");
+      return getSettings();
+    }).then((settings) => {
+      if (!settings) return;
       if (active) setClabe(settings.clabe);
     }).catch(() => {
       if (active) setError("No se pudo cargar la CLABE. Cierra el diálogo e inténtalo de nuevo.");
     });
     return () => { active = false; };
-  }, []);
+  }, [settingsRevision]);
 
   const formattedClabe = clabe?.replace(/\s/g, "").match(/.{1,4}/g)?.join(" ") || "";
 

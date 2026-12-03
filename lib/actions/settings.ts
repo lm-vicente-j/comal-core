@@ -100,9 +100,13 @@ const BusinessSettingsSchema = z
 
 export async function getSettings(): Promise<BusinessSettings> {
   const session = await auth();
-  if (session?.user?.role !== "ADMIN") return { ...EMPTY_BUSINESS_SETTINGS };
+  if (!session?.user) return { ...EMPTY_BUSINESS_SETTINGS };
 
   try {
+    if (session.user.role !== "ADMIN") {
+      const row = await prisma.setting.findUnique({ where: { key: SETTING_KEYS.CLABE } });
+      return { ...EMPTY_BUSINESS_SETTINGS, clabe: row?.value ?? "" };
+    }
     const [coreRows, receiptAndPrinter] = await Promise.all([
       prisma.setting.findMany({
         where: { key: { in: Object.values(SETTING_KEYS) } },
