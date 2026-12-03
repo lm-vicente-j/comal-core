@@ -18,9 +18,13 @@
 - **Accounts:** manage tables, registered customers and guests. Guest ticket
   reservations and account IDs keep reused ticket numbers distinct across terminals.
 
-- **Sales:** adjust quantities or cancel items within role and shift boundaries.
+- **Sales and receipts:** adjust quantities or cancel items within role and shift boundaries.
   Settle accounts in cash or by transfer using the selected sales and confirmed total.
   Payments record their collection time, receiving shift and collecting operator.
+  Print unpaid pre-receipts and paid receipts from desktop or mobile POS through
+  the browser (58/80 mm or PDF) or a LAN ESC/POS printer (`TCP/9100`). Paid receipts
+  keep their full `R-<receiptCollectionId>` folio across reprints. Settings control
+  the business header, footer and optional monochrome logo.
 
 - **Fiado:** assign unpaid sales to a customer. Record when each debt was
   collected, who received it and the jornada that received the money.
@@ -66,7 +70,7 @@ The browser cannot queue sales when the server is unavailable. The project has
 no packaged offline installer or integrated backup workflow.
 
 Payment confirmation is manual. Bank reconciliation is not implemented.
-The app has no receipt printer integration or kitchen display.
+Kitchen orders and a kitchen display are not implemented.
 Forecasts and historical recipe profit are also outside the implementation.
 
 See [Business rules](docs/business-rules.md) for current behavior and known limits.

@@ -1,6 +1,6 @@
 "use client";
 import { usePermission } from "@/components/auth/permission-provider";
-import { formatCents, formatCurrencyCents } from "@/lib/scaled-values";
+import { formatCents, formatCurrencyCents, toSafeInteger } from "@/lib/scaled-values";
 
 import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, startTransition } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -49,10 +49,20 @@ import {
     CreditCard,
     Minus,
     Plus,
+    Printer,
     Search,
     Trash2,
     X,
 } from "lucide-react";
+import {
+    PrintOnCloseCheckbox,
+    useReceiptPrinter,
+} from "@/components/printing";
+import { buildReceiptDocument } from "@/lib/printing/receipt-builder";
+import {
+    DEFAULT_POS_RECEIPT_CONFIG,
+    type PosReceiptConfig,
+} from "@/lib/printing/types";
 
 interface MobilePosManagerProps {
     products: Product[];
@@ -60,6 +70,8 @@ interface MobilePosManagerProps {
     customerList: PickerCustomer[];
     jornadaOpen: boolean;
     activeJornadaId: number | null;
+    receiptConfig?: PosReceiptConfig;
+    operatorName?: string | null;
 }
 
 // Only the fields the picker needs; matches searchCustomers' selection so the
@@ -86,7 +98,8 @@ type ContextTab = "tables" | "tickets" | "customer";
  * The sale itself stays a 3-tap flow: context (or nothing, which opens a
  * walk-in ticket) -> tap products -> charge from the sheet.
  */
-export default function MobilePosManager({ products, sales, customerList, jornadaOpen, activeJornadaId }: MobilePosManagerProps) {
+export default function MobilePosManager({ products, sales, customerList, jornadaOpen, activeJornadaId, receiptConfig = DEFAULT_POS_RECEIPT_CONFIG, operatorName = null }: MobilePosManagerProps) {
+    const printer = useReceiptPrinter({ config: receiptConfig });
     const [tableNumber, setTableNumber] = useState(0);
     const [freeTicket, setFreeTicket] = useState(0);
     const [creatingTicket, setCreatingTicket] = useState(false);
@@ -128,7 +141,8 @@ export default function MobilePosManager({ products, sales, customerList, jornad
     const [cashDialogOpen, setCashDialogOpen] = useState(false);
     const [cashSubmitError, setCashSubmitError] = useState("");
     const [transferDialogOpen, setTransferDialogOpen] = useState(false);
-    const [checkout, setCheckout] = useState<{ source: string; label: string | null; ids: number[]; total: bigint; totalCents: bigint } | null>(null);
+    const [checkout, setCheckout] = useState<{ source: string; label: string | null; ids: number[]; sales: Sale[]; total: bigint; totalCents: bigint } | null>(null);
+    const [printOnClose, setPrintOnClose] = useState(true);
     const [settling, setSettling] = useState(false);
     const [debtConfirm, setDebtConfirm] = useState(false);
     const [debtSales, setDebtSales] = useState<Sale[]>([]);
@@ -508,6 +522,22 @@ export default function MobilePosManager({ products, sales, customerList, jornad
         return await requestNewTicket();
     };
 
+    const handlePrintPreCheck = () => {
+        if (!activeSource || accountSales.length === 0 || accountSales.some((s) => s.id < 0)) return;
+        const doc = buildReceiptDocument({
+            kind: "PRE_CHECK",
+            saleIds: accountSales.map((s) => s.id),
+            jornadaId: activeJornadaId,
+            accountLabel: accountLabel ?? formatSourceType(activeSource),
+            issuedAt: new Date().toISOString(),
+            operatorName,
+            terminalName: printer.deviceName.trim() || null,
+            sales: accountSales,
+            business: receiptConfig,
+        });
+        void printer.printDocument(doc);
+    };
+
     const handleCloseAccount = async () => {
         if (!checkout || settling || isMutatingSelection()) return false;
         if (closeMethod === "CASH" && (changeCents === null || changeCents < BigInt(0))) return false;
@@ -516,8 +546,31 @@ export default function MobilePosManager({ products, sales, customerList, jornad
         try {
             setCashSubmitError("");
             const expectedTotal = Number(checkout.total);
+            const settledCashReceivedCents =
+                closeMethod === "CASH" &&
+                cashReceivedCents !== null &&
+                !cashReceivedInvalid &&
+                changeCents !== null &&
+                changeCents >= BigInt(0)
+                    ? toSafeInteger(cashReceivedCents)
+                    : null;
             const result = await trackAction(closeAccountAction(checkout.source, closeMethod, checkout.ids, expectedTotal));
             if (result.success) {
+                const settledDoc = buildReceiptDocument({
+                    kind: "RECEIPT",
+                    receiptCollectionId: result.data.receiptCollectionId,
+                    saleIds: result.data.saleIds,
+                    jornadaId: result.data.jornadaId,
+                    accountLabel: checkout.label ?? formatSourceType(checkout.source),
+                    issuedAt: result.data.paidAt,
+                    operatorName: result.data.collectorName ?? operatorName,
+                    terminalName: printer.deviceName.trim() || null,
+                    sales: checkout.sales,
+                    business: receiptConfig,
+                    paymentMethod: closeMethod,
+                    cashReceivedCents: settledCashReceivedCents,
+                });
+                printer.recordSettledReceipt(settledDoc, printOnClose);
                 // Settled: back to venta libre so the table or ticket number
                 // is free for the next customer. closeAccountAction already
                 // revalidates "/pos", no extra refresh needed.
@@ -526,6 +579,7 @@ export default function MobilePosManager({ products, sales, customerList, jornad
                 resetConsecutiveTaps();
                 setCloseMethod("CASH");
                 setCashSubmitError("");
+                setCheckout(null);
             } else {
                 const message =
                     result.error === "NO_OPEN_JORNADA"
@@ -852,7 +906,7 @@ export default function MobilePosManager({ products, sales, customerList, jornad
                             type="button"
                             aria-label="Abrir cuenta"
                             disabled={hasPendingSales || creatingTicket || deletingCount > 0 || updatingQtyCount > 0 || settling || sendingToDebt}
-                            onClick={() => { setDebtConfirm(false); setSheetOpen(true); }}
+                            onClick={() => { setDebtConfirm(false); setPrintOnClose(true); setSheetOpen(true); }}
                             className="min-w-0 flex-1 cursor-pointer text-left disabled:opacity-50"
                         >
                             <span className="block truncate text-sm font-semibold text-gray-800">{accountLabel}</span>
@@ -862,7 +916,7 @@ export default function MobilePosManager({ products, sales, customerList, jornad
                         </button>
                         <Button
                             disabled={hasPendingSales || creatingTicket || deletingCount > 0 || updatingQtyCount > 0 || settling || sendingToDebt}
-                            onClick={() => { setDebtConfirm(false); setSheetOpen(true); }}
+                            onClick={() => { setDebtConfirm(false); setPrintOnClose(true); setSheetOpen(true); }}
                             className="h-11 [@media(max-height:560px)]:h-9 shrink-0 cursor-pointer"
                         >
                             Cobrar
@@ -995,12 +1049,23 @@ export default function MobilePosManager({ products, sales, customerList, jornad
                                     </ul>
                                 )}
 
-                                <div className="mt-3 flex gap-2">
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={!canSell || accountLines.length === 0 || settling || deletingCount > 0 || updatingQtyCount > 0 || sendingToDebt || accountSales.some((s) => s.id < 0) || printer.printing}
+                                        onClick={handlePrintPreCheck}
+                                        aria-label="Imprimir pre-cuenta"
+                                        title="Imprimir pre-cuenta"
+                                        className="h-11 w-11 shrink-0 cursor-pointer"
+                                    >
+                                        <Printer className="h-4 w-4 shrink-0" aria-hidden />
+                                    </Button>
                                     <Button
                                         variant="outline"
                                         disabled={settling || sendingToDebt || deletingCount > 0 || updatingQtyCount > 0}
                                         onClick={resetToFreeSaleView}
-                                        className="h-11 flex-1 cursor-pointer"
+                                        className="h-11 min-w-0 flex-1 cursor-pointer"
                                     >
                                         Salir de la cuenta
                                     </Button>
@@ -1008,12 +1073,22 @@ export default function MobilePosManager({ products, sales, customerList, jornad
                                         <Button
                                             onClick={() => { setDebtSales(accountSales); setDebtConfirm(true); }}
                                             disabled={!canSell || accountLines.length === 0 || settling || deletingCount > 0 || updatingQtyCount > 0 || sendingToDebt || accountSales.some((s) => s.id < 0)}
-                                            className="h-11 flex-1 cursor-pointer bg-amber-500 text-black hover:bg-amber-400"
+                                            className="h-11 min-w-0 flex-1 cursor-pointer bg-amber-500 text-black hover:bg-amber-400"
                                         >
                                             A deuda
                                         </Button>
                                     )}
                                 </div>
+
+                                {closeMethod === "TRANSFER" && (
+                                    <PrintOnCloseCheckbox
+                                        id="mobile-transfer-print-on-close"
+                                        checked={printOnClose}
+                                        onCheckedChange={setPrintOnClose}
+                                        disabled={settling}
+                                        className="mt-3"
+                                    />
+                                )}
 
                                 {/* Inline confirm instead of a nested alert dialog:
                                     one modal at a time on a phone. */}
@@ -1056,6 +1131,7 @@ export default function MobilePosManager({ products, sales, customerList, jornad
                                             source: activeSource,
                                             label: accountLabel,
                                             ids: accountSales.map((sale) => sale.id),
+                                            sales: accountSales,
                                             total: accountTotal,
                                             totalCents: accountTotalCents,
                                         });
@@ -1160,6 +1236,13 @@ export default function MobilePosManager({ products, sales, customerList, jornad
                                             {cashSubmitError}
                                         </p>
                                     )}
+                                    <PrintOnCloseCheckbox
+                                        id="mobile-cash-print-on-close"
+                                        checked={printOnClose}
+                                        onCheckedChange={setPrintOnClose}
+                                        disabled={settling}
+                                        className="mt-3"
+                                    />
                                 </div>
 
                                 <div className="shrink-0 border-t border-gray-100 px-5 pb-4 pt-3">
@@ -1196,6 +1279,9 @@ export default function MobilePosManager({ products, sales, customerList, jornad
                     errorMessage={cashSubmitError}
                 />
             )}
+
+            {printer.receiptDialog}
+            {printer.portal}
         </div>
     );
 }

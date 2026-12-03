@@ -69,7 +69,7 @@ All functions require a session. Unauthenticated history queries return `[]`.
 | `createSale(sale_items, status, source_type, customerID, paymentMethod = "CASH", reservationToken?, ticketSaleIds?, ticketAccountId?)` | Items contain product ID and quantity. Reads prices from the database and writes the sale, stock, guest ticket reservation and customer/debt changes in one transaction. Uses the reservation token for a new guest ticket and the ticket account ID or existing sale IDs to identify an open ticket. Returns `ActionResult` with `data: { saleId, ticketAccountId? }`                                                                                                                                                                                                                                  |
 | `nextFreeSaleTicket()`                                                                                                                 | Requires an OPEN jornada. Serialized with a PostgreSQL transaction-scoped advisory lock; persists a 15-minute reservation in `setting` and returns `ActionResult<{ sourceType, reservationToken }>`. First `createSale` atomically consumes the reservation                                                                                                                                                                                                                                                                                                                                             |
 | `releaseTicketReservationAction(sourceType, reservationToken)`                                                                         | Requires an OPEN jornada, a valid canonical `VL-<n>` source, and matching `reservationToken`. Releases an active reservation only when no UNPAID sales exist on that ticket (`TICKET_HAS_SALES` / `RESERVATION_MISMATCH` / `INVALID_INPUT`). Returns `ActionResult`                                                                                                                                                                                                                                                                                                                                     |
-| `closeAccountAction(sourceType, paymentMethod = "CASH", saleIds, expectedTotal)`                                                       | Requires selected sale IDs and their confirmed total. Pays those UNPAID records in the active jornada and moves settled guest sales to `VENTA_LIBRE`. Returns `ActionResult<{ count }>` or failure with `NO_SALES_TO_CLOSE`, `DIFFERENT_JORNADA`, or `SALES_CHANGED`                                                                                                                                                                                                                                                                                                                                    |
+| `closeAccountAction(sourceType, paymentMethod = "CASH", saleIds, expectedTotal)`                                                       | Requires selected sale IDs and their confirmed total. Pays those UNPAID records in the active jornada and moves settled guest sales to `VENTA_LIBRE`. Returns `ActionResult<{ count, paidAt, saleIds, jornadaId, collectorName, receiptCollectionId }>` or failure with `NO_SALES_TO_CLOSE`, `DIFFERENT_JORNADA`, or `SALES_CHANGED` |
 | `getSalesHistory()`                                                                                                                    | Returns all sales, newest first, with numeric totals and item record counts. Staff roles receive limited customer fields and user ID/name. The owner receives customer details and user directory fields. User credential hashes are never returned                                                                                                                                                                                                                                                                                                                                                     |
 | `getTodaySalesHistory()`                                                                                                               | Returns today's sales and open UNPAID sales for the active jornada whose status is not CANCELLED using the business timezone (America/Mexico_City), with selected relations, serialized dates and safe-integer cent totals. No pagination                                                                                                                                                                                                                                                                                                                                                               |
 | `cancelSaleAction(saleId)`                                                                                                             | Cancels the sale, locks affected supplies, restores stock using the item's recorded consumption snapshot (or current recipes when `consumptionRecorded` is false), and refreshes the affected sales, catalog and customer views after commit. PAID sales are immutable for every role, including the owner (`CANNOT_CANCEL_PAID_SALE`). Cancelling DEBT sales requires owner authorization. Sales in a closed jornada cannot be cancelled. An open debt is also cancelled and removed from the customer's balance. Returns `ActionResult`                                                               |
@@ -247,12 +247,43 @@ formulas. Own-record scoping also applies to direct action calls and exports.
 | `addContribution(goalId, amount, note?, requestId?)` | Owner | Allocates available savings to a goal; rejects unfunded allocations. Pass the same `requestId` to retry without duplicating the movement |
 
 
-## Settings: [settings.ts](../lib/actions/settings.ts)
+## Settings: [settings.ts](../lib/actions/settings.ts) & Printing: [printing.ts](../lib/actions/printing.ts)
 
-| Function             | Authorization | Input and result                                                                                                                                  |
-| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getSettings()`      | Owner         | Returns CLABE and cash-count tolerance in cents (zero by default). Empty/default values without owner authorization or after a caught failure     |
-| `saveSettings(data)` | Owner         | Accepts partial CLABE and/or nonnegative safe-integer `cashCountToleranceCents` up to 100,000,000,000,000 cents; preserves omitted settings and returns success/error/fieldErrors |
+| Function                        | Authorization | Input and result                                                                                                                                  |
+| ------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getSettings()`                 | Owner         | Returns CLABE, cash-count tolerance in cents, customer receipt metadata/logo, and LAN ESC/POS printer settings. Empty/default values without owner authorization or after a caught failure |
+| `getPosReceiptConfig()`         | Session       | Returns public customer receipt metadata, PNG logo data URL, and `networkPrinterConfigured` boolean for POS terminals without exposing LAN host/port, CLABE, tolerance, or ESC/POS raster bytes |
+| `saveSettings(data)`            | Owner         | Accepts partial CLABE, nonnegative safe-integer `cashCountToleranceCents` up to 100,000,000,000,000 cents, receipt metadata, `receiptShowLogo`, PNG logo (up to 384×192 px and 64 KB) and monochrome raster, and LAN IPv4 printer settings; preserves omitted settings and returns success/error/fieldErrors |
+| `printPosReceiptNetworkAction(input)` | `sales.create` | Reconstructs `PRE_CHECK` (`UNPAID` in open jornada) or `RECEIPT` (`PAID`) items/totals authoritatively from PostgreSQL, encodes ESC/POS with an optional logo raster and an at-most-once cash-drawer pulse for configured cash receipts, and sends over TCP/9100 to the saved private LAN IPv4 printer |
+| `testNetworkPrinterAction()`    | Owner         | Sends a sample ESC/POS test receipt (including logo raster, without cash-drawer kick) to the saved LAN printer                                    |
+
+Network printing rebuilds items and totals from PostgreSQL. Selected sales must
+share an account and, for paid receipts, the same `receiptCollectionId`, payment
+method, collector, payment time and receiving shift. The collection UUID is
+assigned atomically when payment is recorded and returned by `closeAccountAction`.
+Receipt folios use the full `R-<receiptCollectionId>` across reprints. Pre-receipts
+show an account reference and no folio. Legacy payments without a collection UUID
+can be printed individually with an account reference and no drawer pulse.
+
+`openCashDrawer` defaults to `false`. Printing from the paid-receipt dialog requests
+a pulse for cash payments when the printer setting allows it. After validating the
+encoded payload, the action atomically claims every sale in that collection before
+writing to TCP. Concurrent requests and partial reprints cannot claim it again.
+Retries preserve the original drawer intent. An uncertain network failure consumes
+the claim, so retrying can print a copy but cannot repeat the pulse. A print failure
+does not undo payment.
+
+Receipt logos require complete PNG chunks, valid CRCs and decodable pixels.
+The settings action decodes the PNG with Sharp and derives the printer raster from
+those pixels. Raster updates, including `null`, require the PNG field. Setting
+`receiptLogoDataUrl: ""` clears both outputs. `receiptShowLogo: false` hides both
+outputs while retaining the image and raster; the business name stays visible.
+
+Browser preview and print use the same template and styles at 58 or 80 mm.
+Printed pages are 297 mm long; longer receipts paginate. ESC/POS uses the printer's
+text font and a monochrome raster logo. Partial settings updates read, validate
+and write under one transaction-scoped lock, so concurrent host/enabled changes
+cannot leave an enabled printer without a valid host.
 
 ## Analytics: [analytics.ts](../lib/actions/analytics.ts)
 
@@ -409,7 +440,8 @@ comparisons, metrics, statistics and report data.
 | [`lib/permissions.ts`](../lib/permissions.ts)                             | Route rules, capability catalog, role defaults and configuration helpers                                                                                                             |
 | [`lib/action-tracker.ts`](../lib/action-tracker.ts)                       | trackAction counts pending actions; hasPendingActions reads the count                                                                                                                |
 | [`lib/use-polling.ts`](../lib/use-polling.ts)                             | usePolling(callback, interval = 10000) refreshes on visible ticks/tab return                                                                                                         |
-| [`lib/device-settings.ts`](../lib/device-settings.ts)                     | useDeviceSettings, deviceName/setDeviceName/markHydrated, and useDeviceSettingsHydration                                                                                             |
+| [`lib/device-settings.ts`](../lib/device-settings.ts)                     | useDeviceSettings (`deviceName`, `receiptPrintMode`, `receiptPaperWidth`), setters, `markHydrated`, and `useDeviceSettingsHydration`               |
+| [`lib/printing/`](../lib/printing/index.ts)                               | Receipt builder, PNG/monochrome logo validator & Floyd-Steinberg rasterizer, anti-SSRF LAN IPv4 checks, ESC/POS encoder, TCP/9100 transport, and `setting` helper     |
 | [`lib/store.ts`](../lib/store.ts)                                         | useStore count/userName/subMenu and their setters/reset, persisted in app-storage                                                                                                    |
 | [`lib/utils.ts`](../lib/utils.ts)                                         | cn combines conditional classes and resolves Tailwind conflicts                                                                                                                      |
 | [`lib/monetary.ts`](../lib/monetary.ts)                                   | `roundHalfEven`, `recipeCostCents` and `allocateCents` for exact `BigInt` cent/milliunit arithmetic                                                                                  |

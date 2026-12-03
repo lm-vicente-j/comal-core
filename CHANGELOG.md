@@ -5,13 +5,26 @@ This file records notable Comal Core changes using
 
 Dated entries are development checkpoints reconstructed from commit dates.
 They may group several related commits. They are not published releases.
-The repository has no release tags. Package version `0.9.2` does not establish
+The repository has no release tags. Package version `0.10.0` does not establish
 a release date. Record new work under Unreleased until a release or checkpoint
 is defined.
 
 ## [Unreleased]
 
 ### Added
+
+- Customer receipt printing from desktop and mobile POS through 58/80 mm browser
+  layouts or a LAN ESC/POS printer. Shared settings control the receipt header,
+  footer, paper width, optional logo, printer port, character encoding and cutter.
+- Permanent `R-<receiptCollectionId>` folios, unpaid pre-receipts with account
+  references, and a scrollable paid-receipt preview with explicit print/close
+  actions. Preview starts enabled for each checkout; browser preview and print
+  share their template and styles.
+- Monochrome logo processing, a name-only receipt option that preserves the image,
+  per-browser print preferences and owner-only printer test tickets.
+- Durable collection-wide drawer claims, bounded LAN transport and regression
+  coverage for receipt rendering, payment attribution, concurrent reprints,
+  retries, logos and printing errors.
 
 - Integrated business savings with available reserves, funded goals, savings
   allocations, savings-funded CASH expenses, drawer returns and paginated
@@ -95,6 +108,9 @@ is defined.
 
 ### Fixed
 
+- Keep desktop product and account-products panels aligned at their lower edge.
+- Show a recoverable error when the browser test print throws in device settings.
+
 - Limit shift opener names in the mobile Jornada menu to 12 characters followed
   by `...`, with browser coverage for the displayed name and menu bounds.
 
@@ -137,7 +153,7 @@ is defined.
 
 ### Changed
 
-- Set the package version to `0.9.2` for the `Ajustes` navigation module container.
+- Set the package version to `0.10.0` for customer receipt printing.
 - Group `General` (`/admin/settings`) and `Access` (`/admin/access`) under `Ajustes`
   in desktop and mobile navigation, match submodule sidebar button sizes to root
   modules, and add unit coverage in `tests/unit/settings-navigation.test.ts`.

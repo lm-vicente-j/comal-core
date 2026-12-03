@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import type { PaperWidth, ReceiptPrintMode } from "./printing/types";
+
+export type DevicePaperWidthPreference = "inherit" | PaperWidth;
 
 /**
  * Device-specific settings.
@@ -12,8 +15,12 @@ import { persist, createJSONStorage } from "zustand/middleware";
  */
 interface DeviceSettingsState {
     deviceName: string;
+    receiptPrintMode: ReceiptPrintMode;
+    receiptPaperWidth: DevicePaperWidthPreference;
     hydrated: boolean;
     setDeviceName: (name: string) => void;
+    setReceiptPrintMode: (mode: ReceiptPrintMode) => void;
+    setReceiptPaperWidth: (width: DevicePaperWidthPreference) => void;
     markHydrated: () => void;
 }
 
@@ -21,8 +28,12 @@ export const useDeviceSettings = create<DeviceSettingsState>()(
     persist(
         (set) => ({
             deviceName: "",
+            receiptPrintMode: "browser",
+            receiptPaperWidth: "inherit",
             hydrated: false,
             setDeviceName: (deviceName) => set({ deviceName }),
+            setReceiptPrintMode: (receiptPrintMode) => set({ receiptPrintMode }),
+            setReceiptPaperWidth: (receiptPaperWidth) => set({ receiptPaperWidth }),
             markHydrated: () => set({ hydrated: true }),
         }),
         {
@@ -30,7 +41,11 @@ export const useDeviceSettings = create<DeviceSettingsState>()(
             storage: createJSONStorage(() => localStorage),
             // Only the actual preferences are persisted, never the transient
             // hydration flag or the action functions.
-            partialize: (state) => ({ deviceName: state.deviceName }),
+            partialize: (state) => ({
+                deviceName: state.deviceName,
+                receiptPrintMode: state.receiptPrintMode,
+                receiptPaperWidth: state.receiptPaperWidth,
+            }),
             // Rehydrate manually after mount (see useDeviceSettingsHydration):
             // localStorage would otherwise be read synchronously on the client
             // while the server rendered the defaults, causing a hydration

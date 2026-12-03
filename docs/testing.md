@@ -267,6 +267,35 @@ from the desktop header pill and the mobile user menu without cash-summary acces
 covers desktop Jornada header pill states, popover breakdowns, permission
 masking and mobile menu output.
 
+### Customer receipt printing
+
+[`108-pos.spec.ts`](../tests/e2e/108-pos.spec.ts) checks 58/80 mm receipts at
+320×480 and 1280×800. Its cases cover unpaid headings and account references,
+permanent collection folios, preview/print style parity, cash and transfer,
+unchecked preview, repeated printing, fixed actions around long receipt scroll,
+and desktop product-panel alignment. A local TCP listener checks recovery after a
+request is lost before reaching the server: the retry opens the drawer once, and
+later reprints send no pulse. The browser test also forces `window.print()` to throw and checks
+that device settings show a dismissible error.
+
+The `issue45` unit suites cover PNG validation, full folios, pre-receipts without
+folios, hidden logos, drawer retry intent and recovery after a settings request
+fails. [`issue45-printing.test.ts`](../tests/integration/issue45-printing.test.ts)
+checks persisted collection UUIDs, concurrent drawer claims, partial reprints,
+uncertain TCP failures and transactional logo/printer updates in PostgreSQL.
+
+Run against prepared disposable databases:
+
+```sh
+npm test -- --project unit tests/unit/issue45*.test.ts
+npm test -- tests/integration/issue45-printing.test.ts
+npm run test:e2e -- tests/e2e/108-pos.spec.ts --project desktop
+```
+
+The browser suite sets both viewport sizes explicitly inside the desktop project.
+It uses the guarded test database and restores its fixture settings. It does not
+contact a physical printer or verify a printer model's ESC/POS compatibility.
+
 ### Cash lifecycle and POS review (2026-11-26)
 
 [`88-cash-lifecycle.spec.ts`](../tests/e2e/88-cash-lifecycle.spec.ts) runs the
@@ -332,12 +361,9 @@ failures; issue tracking alone never authorizes skipping or marking them expecte
 Outgoing/incoming operator handovers and PIN confirmation from
 [#42](https://github.com/lm-vicente-j/comal-core/issues/42) are implemented and
 covered by [Cash handover validation](#cash-handover-validation-42).
-The remaining feature-dependent browser flows belong with their implementation issues:
-[#45](https://github.com/lm-vicente-j/comal-core/issues/45) for receipt/kitchen
-printing, and
-[#64](https://github.com/lm-vicente-j/comal-core/issues/64) for deployment origin
-and first-run readiness. These scenarios remain pending implementation; they
-are not failing tests of existing behavior.
+Customer receipt checks are described in [Customer receipt printing](#customer-receipt-printing).
+Deployment origin and first-run readiness checks are covered by the installation
+suite. Kitchen orders and kitchen displays are outside the implementation.
 
 Run the focused cash checks against a prepared disposable test database:
 

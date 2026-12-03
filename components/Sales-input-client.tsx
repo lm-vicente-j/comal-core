@@ -41,7 +41,14 @@ import { closeAccountAction } from "@/lib/actions/sales";
 import { Sale } from "@/lib/actions/sales";
 import { searchCustomers } from "@/lib/actions/customers";
 import { trackAction } from "@/lib/action-tracker";
-import { Banknote, ChevronsUpDown, CreditCard } from "lucide-react";
+import { Banknote, ChevronsUpDown, CreditCard, Printer } from "lucide-react";
+import { PrintOnCloseCheckbox } from "@/components/printing";
+import { buildReceiptDocument } from "@/lib/printing/receipt-builder";
+import {
+    DEFAULT_POS_RECEIPT_CONFIG,
+    type PosReceiptConfig,
+    type ReceiptDocument,
+} from "@/lib/printing/types";
 
 interface SalesInputProps {
     currentCustomerSales: Sale[];
@@ -60,6 +67,12 @@ interface SalesInputProps {
     currentCustomerID: number;
     isMutating?: boolean;
     onBusyChange?: (busy: boolean) => void;
+    receiptConfig?: PosReceiptConfig;
+    operatorName?: string | null;
+    deviceName?: string;
+    printingReceipt?: boolean;
+    onPrintPreCheck?: (sales: Sale[], label: string) => void;
+    onReceiptSettled?: (doc: ReceiptDocument, showReceipt: boolean) => void;
 }
 
 // Only the fields the picker needs; matches searchCustomers' selection so the
@@ -68,7 +81,7 @@ type PickerCustomer = { id: number; customerName: string | null; alias: string |
 
 
 
-export default function SalesInputClient({ currentCustomerSales, sourceType, accountLabel, query, clientSelected, onClientSelect, onFreeSaleView, onAccountSettled, dialogOpen, setDialogOpen, customerList, currentCustomerID, isMutating = false, onBusyChange }: SalesInputProps) {
+export default function SalesInputClient({ currentCustomerSales, sourceType, accountLabel, query, clientSelected, onClientSelect, onFreeSaleView, onAccountSettled, dialogOpen, setDialogOpen, customerList, currentCustomerID, isMutating = false, onBusyChange, receiptConfig = DEFAULT_POS_RECEIPT_CONFIG, operatorName = null, deviceName = "", printingReceipt = false, onPrintPreCheck, onReceiptSettled }: SalesInputProps) {
     const canSell = usePermission("sales.create");
 
     const isAlreadyFreeSale = sourceType === null;
@@ -105,6 +118,7 @@ export default function SalesInputClient({ currentCustomerSales, sourceType, acc
     const setCashReceived = (value: string) => setCashInputState({ source: sourceType, value });
     const [transferDialogOpen, setTransferDialogOpen] = useState(false);
     const [checkout, setCheckout] = useState<{ source: string; label: string; sales: Sale[] } | null>(null);
+    const [printOnClose, setPrintOnClose] = useState(true);
     const [cashSettling, setCashSettling] = useState(false);
     const [cashError, setCashError] = useState("");
     const cashSettlingRef = useRef(false);
@@ -188,9 +202,29 @@ export default function SalesInputClient({ currentCustomerSales, sourceType, acc
             const saleIds = target.sales.map((s) => s.id);
             const expectedTotalBig = target.sales.reduce((acc, s) => acc + toSafeBigInt(s.total), BigInt(0));
             const expectedTotal = Number(expectedTotalBig);
+            const settledCashReceivedCents =
+                closeMethod === "CASH" &&
+                (cashChange.status === "exact" || cashChange.status === "change")
+                    ? cashChange.receivedCents
+                    : null;
             const result = await trackAction(closeAccountAction(target.source, closeMethod, saleIds, expectedTotal));
 
             if (result.success) {
+                const settledDoc = buildReceiptDocument({
+                    kind: "RECEIPT",
+                    receiptCollectionId: result.data.receiptCollectionId,
+                    saleIds: result.data.saleIds,
+                    jornadaId: result.data.jornadaId,
+                    accountLabel: target.label,
+                    issuedAt: result.data.paidAt,
+                    operatorName: result.data.collectorName ?? operatorName,
+                    terminalName: deviceName.trim() || null,
+                    sales: target.sales,
+                    business: receiptConfig,
+                    paymentMethod: closeMethod,
+                    cashReceivedCents: settledCashReceivedCents,
+                });
+                onReceiptSettled?.(settledDoc, printOnClose);
                 // The account is settled: return to venta libre so the table
                 // can be occupied again with a clean slate.
                 onAccountSettled();
@@ -330,6 +364,7 @@ export default function SalesInputClient({ currentCustomerSales, sourceType, acc
                     if (cashSettlingRef.current || sendingToDebtRef.current) return;
                     setCashError("");
                     setCashReceived("");
+                    if (open) setPrintOnClose(true);
                     if (!open) setCheckout(null);
                     setDialogOpen(open);
                 }}>
@@ -388,8 +423,20 @@ export default function SalesInputClient({ currentCustomerSales, sourceType, acc
                         {/* Receipt: the account's products and total, so the
                             operator confirms exactly what is being charged. */}
                         <div className="rounded-md border">
-                            <div className="border-b bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-700">
-                                Recibo — {receiptLabel}
+                            <div className="flex items-center justify-between gap-2 border-b bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-700">
+                                <span className="min-w-0 truncate">Pre-recibo — {receiptLabel}</span>
+                                <Button
+                                    type="button"
+                                    size="icon-sm"
+                                    variant="outline"
+                                    disabled={!canSell || controlsBusy || !sourceType || receiptSales.length === 0 || receiptSales.some((s) => s.id < 0) || printingReceipt}
+                                    onClick={() => sourceType && onPrintPreCheck?.(receiptSales, receiptLabel)}
+                                    aria-label="Imprimir pre-cuenta"
+                                    title="Imprimir pre-cuenta"
+                                    className="h-8 w-8 shrink-0 cursor-pointer"
+                                >
+                                    <Printer className="h-3.5 w-3.5" aria-hidden />
+                                </Button>
                             </div>
                             {receiptLines.length === 0 ? (
                                 <p className="px-3 py-4 text-sm text-gray-500">
@@ -472,6 +519,12 @@ export default function SalesInputClient({ currentCustomerSales, sourceType, acc
                         )}
 
                         {cashError && <p role="alert" className="text-sm text-red-600">{cashError}</p>}
+                        <PrintOnCloseCheckbox
+                            id="desktop-print-on-close"
+                            checked={printOnClose}
+                            onCheckedChange={setPrintOnClose}
+                            disabled={cashSettling}
+                        />
                         <DialogFooter>
                             <DialogClose asChild>
                                 <Button

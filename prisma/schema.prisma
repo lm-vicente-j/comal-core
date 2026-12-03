@@ -149,10 +149,14 @@ model sales {
   paidJornadaId  Int?
   paidJornada    jornada?     @relation("SalePaidJornada", fields: [paidJornadaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   collectedBy    Int?
+  // Durable at-most-once claim, made before a cash-drawer TCP write.
+  receiptDrawerClaimedAt DateTime? @db.Timestamp(6)
+  receiptCollectionId String? @db.Uuid
   collectedByUser users?      @relation("CollectedSales", fields: [collectedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([jornadaId])
   @@index([paidJornadaId])
+  @@index([receiptCollectionId])
   @@index([customerID, createdAt])
 }
 

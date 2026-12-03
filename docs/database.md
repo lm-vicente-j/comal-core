@@ -144,11 +144,19 @@ in the active shift across midnight.
 | `paidAt` | nullable `TIMESTAMP(6)` / `DateTime?` | Server payment timestamp; original `createdAt` remains unchanged |
 | `paidJornadaId` | nullable `INTEGER` / `Int?` | Receiving jornada, FK to `jornada.id`; direct-receipt queries use `sales.jornadaId` when null |
 | `collectedBy` | nullable `INTEGER` / `Int?` | Authenticated collecting user, FK to `users.id`; separate from `placedBy` |
+| `receiptCollectionId` | nullable `UUID` / `String?` | Shared payment identifier for all sales collected together; the receipt folio is the full `R-<UUID>` |
+| `receiptDrawerClaimedAt` | nullable `TIMESTAMP(6)` / `DateTime?` | Durable claim recorded before a cash-drawer TCP write; one claim per collection |
 
-The receiving-jornada lookup has `sales_paidJornadaId_idx`. Collection FKs use
-NO ACTION on update/delete. Payment actions set all three fields in their
-transaction; caller input cannot assign another collector. Date-based sales
-reporting uses `createdAt`.
+Receiving-jornada and receipt-collection lookups have `sales_paidJornadaId_idx`
+and `sales_receiptCollectionId_idx`. Collection FKs use NO ACTION on update/delete.
+Payment actions set the time, receiving shift, collector and collection UUID in
+their transaction; caller input cannot assign another collector. Date-based
+sales reporting uses `createdAt`.
+
+Old payments can retain a null collection UUID. Printing does not invent a UUID
+for those rows. The drawer claim updates all paid cash sales in one collection,
+including sales omitted from a partial reprint. A failed or uncertain TCP write
+does not clear the claim.
 
 ### Immutable `cash_count`
 

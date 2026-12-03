@@ -84,11 +84,11 @@ export async function selectCustomer(page: Page, scenario: PosScenario) {
     await page.getByRole("option", { name: new RegExp(scenario.name) }).click();
 }
 
-export async function addProduct(page: Page, scenario: PosScenario) {
+export async function addProduct(page: Page, scenario: PosScenario, timeout = 10_000) {
     const button = page.getByRole("button", { name: new RegExp(scenario.productName) }).first();
     await button.click();
-    await expect.poll(async () => (await scenario.pool.query<{ count: number }>('SELECT count(*)::int AS count FROM sales WHERE "jornadaId"=$1 AND status=\'UNPAID\'', [scenario.jornada])).rows[0].count).toBeGreaterThan(0);
-    await expect(button).toBeEnabled();
+    await expect.poll(async () => (await scenario.pool.query<{ count: number }>('SELECT count(*)::int AS count FROM sales WHERE "jornadaId"=$1 AND status=\'UNPAID\'', [scenario.jornada])).rows[0].count, { timeout }).toBeGreaterThan(0);
+    await expect(button).toBeEnabled({ timeout });
 }
 
 export async function account(page: Page) {

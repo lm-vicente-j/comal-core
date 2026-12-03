@@ -214,6 +214,30 @@ Transfers are confirmed manually. There is no bank lookup, automatic
 reconciliation or verification token. Settlement actions accept a method and
 update status. They do not require proof that the UI confirmation occurred.
 
+### Customer receipts
+
+Sources: [receipt builder](../lib/printing/receipt-builder.ts) and
+[network printing action](../lib/actions/printing.ts).
+
+Pre-receipts show **PRE-RECIBO · CUENTA PENDIENTE DE PAGO**, an account reference
+and no receipt folio. Payment assigns a `receiptCollectionId` shared by every
+sale collected together. The complete `R-<receiptCollectionId>` is the permanent
+folio for that payment, including partial reprints. Legacy payments without a
+collection UUID show an account reference.
+
+**Impresión de recibo** starts checked for each POS checkout. After payment, it
+opens a **Recibo** preview with **Imprimir / Cerrar** actions. Unchecking it skips
+the preview. Printing and retrying never register another payment. Browser
+preview and print share their template and styles. The optional logo can be
+hidden without deleting the saved image.
+
+Network printing requires `sales.create` and a printer reachable from the app
+server. It rebuilds the receipt from persisted sales, rejects mixed accounts or
+collections, and accepts at most 200 sales per request. For a paid cash receipt,
+the configured drawer pulse is claimed atomically before sending. Repeated or
+concurrent requests cannot pulse again. An uncertain failure consumes that claim;
+retrying can print again without opening the drawer.
+
 ## 4. Debts and customer balance
 
 Source: [debts.ts](../lib/actions/debts.ts).

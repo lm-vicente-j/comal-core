@@ -69,6 +69,13 @@ test.describe("pos", () => {
         await expect(page.getByRole("dialog")).toHaveCount(0);
     };
 
+    const dismissPaidReceipt = async (page: Page) => {
+        const receipt = page.getByRole("dialog", { name: "Recibo", exact: true });
+        await expect(receipt).toBeVisible({ timeout: 30_000 });
+        await receipt.getByRole("button", { name: "Cerrar", exact: true }).click();
+        await expect(receipt).toHaveCount(0);
+    };
+
     // Charges whatever account is open. Desktop goes through the shared
     // "Cerrar cuenta" dialog (tables, walk-ins and customers alike); mobile
     // opens the account sheet, then confirms cash in its required-amount dialog.
@@ -91,12 +98,14 @@ test.describe("pos", () => {
             if ((await transfer.count()) > 0) {
                 await transfer.getByRole("button", { name: "Confirmar transferencia recibida", exact: true }).click();
             }
+            await dismissPaidReceipt(page);
             await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
         } else {
             await page.getByRole("button", { name: /Cerrar cuenta/ }).click();
             await expect(page.getByRole("dialog")).toContainText(total);
             await page.getByRole("button", { name: "Confirmar y Cerrar" }).click();
-            // The desktop dialog closes immediately; wait for the async
+            await dismissPaidReceipt(page);
+            // After dismissing the receipt, wait for the async
             // settlement to clear the selection before choosing another ticket.
             await expect(page.getByRole("button", { name: /Cerrar cuenta/ })).toBeDisabled({ timeout: 15_000 });
             await expect(accountLines(page, false)).toHaveCount(0, { timeout: 15_000 });
@@ -213,6 +222,7 @@ test.describe("pos", () => {
                 if (clabe) await expect(transfer.getByLabel("CLABE de transferencia", { exact: true })).toHaveText("8765 4321 0987 6543 21");
                 else await expect(transfer.getByRole("status")).toHaveText("No hay una CLABE configurada.");
                 await confirm.click();
+                await dismissPaidReceipt(page);
                 await expect(transfer).toHaveCount(0, { timeout: 30_000 });
                 if (isMobile) await expect(page.getByRole("button", { name: "Abrir cuenta" })).toHaveCount(0);
                 else await expect(page.getByRole("button", { name: /Cerrar cuenta/ })).toBeDisabled();
@@ -304,6 +314,7 @@ test.describe("pos", () => {
 
             // Confirming closes both items matching the updated $60.00 total.
             await summary.getByRole("button", { name: "Confirmar y Cerrar" }).click();
+            await dismissPaidReceipt(page);
             await expect(summary).toHaveCount(0, { timeout: 15_000 });
             await expect(page.getByRole("button", { name: /Cerrar cuenta/ })).toBeDisabled({ timeout: 15_000 });
 
@@ -551,6 +562,7 @@ test.describe("pos", () => {
         );
         await confirm.click();
         await chargeRequest;
+        await dismissPaidReceipt(page);
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
         await expect(page.getByRole("button", { name: "Abrir cuenta" })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Ver resumen de jornada" })).toHaveCount(0);
@@ -639,6 +651,7 @@ test.describe("pos", () => {
         await expect(received).toHaveValue("50.05");
         await expect(change).toHaveText("Cambio a entregar: $0.05");
         await confirm.click();
+        await dismissPaidReceipt(page);
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
 
         await expect(product).toBeEnabled();
@@ -802,6 +815,7 @@ test.describe("pos", () => {
             await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
             await capture("cash-dialog-valid");
             await cashConfirm.click();
+            await dismissPaidReceipt(page);
             await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
         });
     }
@@ -874,6 +888,7 @@ test.describe("pos", () => {
             await received.fill("50");
             await expect(change).toContainText("$25.00");
             await confirm.click();
+            await dismissPaidReceipt(page);
             await expect(dialog).toHaveCount(0, { timeout: 15_000 });
             await expect(page.getByRole("button", { name: /Cerrar cuenta/ })).toBeDisabled({ timeout: 15_000 });
 
@@ -950,6 +965,7 @@ test.describe("pos", () => {
             await expect(summary).not.toContainText("$60.00");
             await expect(summary).toContainText("$25.00");
             await summary.getByRole("button", { name: "Confirmar y Cerrar", exact: true }).click();
+            await dismissPaidReceipt(page);
             await expect(summary).toHaveCount(0, { timeout: 15_000 });
 
             // After Terminal A settles, Terminal B refreshes to 0 rows, NO gray rows, and stays unlocked.

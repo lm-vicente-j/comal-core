@@ -10,7 +10,7 @@ such as `(dashboard)` are not part of the URL. This page describes screen access
 | ----------------------------------------- | ------------------- | ---------------------------------------- | ------------------------------------------------------- |
 | Login                                     | `/login`            | `auth_action.ts`                         | Guest                                                   |
 | Inicio                                    | `/`                 | Welcome page                             | Session                                                 |
-| Ventas / POS                              | `/pos`              | `sales.ts`, `customers.ts`, `debts.ts`   | Signed-in roles, by capability                          |
+| Ventas / POS                              | `/pos`              | `sales.ts`, `customers.ts`, `debts.ts`, `printing.ts`, `settings.ts` | Signed-in roles, by capability                          |
 | Deudores                                  | `/debtors`          | `debts.ts`                               | Signed-in roles, by capability                          |
 | Egresos                                   | `/expenses`         | `expenses.ts`                            | Signed-in roles, by capability                          |
 | Inventario                                | `/admin/inventory`  | `inventory.ts`                           | `inventory.manage`                                      |
@@ -19,7 +19,7 @@ such as `(dashboard)` are not part of the URL. This page describes screen access
 | Salarios                                  | `/admin/roster`     | `payrolls.ts`, `users.ts`                | `payrolls.manage` (owner-only)                          |
 | Ahorros                                   | `/admin/savings`    | `savings.ts`                             | Deposit capability; withdrawal and goals are owner-only |
 | Jornada                                   | `/admin/jornada`    | `jornada.ts`                             | Open, close, reconcile and view-cash capabilities       |
-| Ajustes / General                                   | `/admin/settings`   | `settings.ts`                            | Owner-only business and device configuration            |
+| Ajustes / General                                   | `/admin/settings`   | `settings.ts`, `printing.ts`             | Owner-only business and device configuration            |
 | Ajustes / Access (Personal, Permisos, Dispositivos) | `/admin/access`     | `users.ts`, `security.ts`, `terminal.ts` | Owner-only                                              |
 | Estadísticas (beta)                       | `/admin/statistics` | `analytics.ts`                           | `reports.operational`                                   |
 | Reportes (beta)                           | `/admin/reports`    | `analytics.ts`                           | `reports.operational`                                   |
@@ -93,12 +93,25 @@ atomically in PostgreSQL (`pg_advisory_xact_lock`, 15-minute TTL) across
 terminals before items are added. A persistent account ID distinguishes open
 tickets if their numbers are reused. Paid guest sales move to `VENTA_LIBRE`.
 
-Desktop cash settlement shows a receipt with items grouped by product, an
-optional informational received-cash input with live change/shortfall display
-that does not block confirmation, and a confirmation button. Mobile requires
-received cash and calculates change or shortfall. Both use the shared
-CLABE/total dialog for manual transfer confirmation. [Payment rules](business-rules.md#3-payment-confirmation) distinguish
-UI controls from action checks.
+Desktop checkout shows grouped items and an icon button to print the unpaid
+account. The pre-receipt states **PRE-RECIBO · CUENTA PENDIENTE DE PAGO** and
+**No es comprobante de pago**, with an account reference and no receipt folio.
+Payment assigns the complete **R-<receiptCollectionId>** folio. Browser and network
+reprints keep that folio, including partial reprints. Older payments without a
+collection UUID show an account reference.
+
+The **Impresión de recibo** checkbox starts checked for each checkout. After cash
+payment or confirmed transfer, it opens a separate **Recibo** dialog with
+**Imprimir / Cerrar** actions. Unchecking it returns directly to the POS. The
+receipt scrolls when needed while its actions remain visible. Browser preview and
+print share the same template, font, alignment, colors and paper width. Printing
+starts only when the operator selects **Imprimir**. Network errors appear in the
+dialog with retry and browser-print options; they do not undo payment.
+
+Mobile provides the same receipt flow from its account sheet and requires
+sufficient received cash. Desktop product and account-products panels share
+their bottom edge. [Payment rules](business-rules.md#3-payment-confirmation)
+distinguish UI controls from action checks.
 
 New sales and closure need an OPEN jornada.
 The page loads today's sales using the business timezone (`America/Mexico_City`)
@@ -260,11 +273,23 @@ both reproductions and their expected-failure tests.
 ## Settings
 
 **Ajustes** groups **General** (`/admin/settings`) and **Access** (`/admin/access`).
-**General** separates shared business settings from browser preferences. PostgreSQL
-stores the CLABE and the owner-configured cash-count tolerance. A blank CLABE shows
-a notice without blocking manual transfer confirmation, and a local browser label
-serves only as a display preference. **Access** manages personnel, role permissions,
-and server-stored terminal names and types.
+**General** separates shared business settings from browser preferences.
+PostgreSQL stores the CLABE, cash-count tolerance, receipt header/footer, default
+paper width, processed logo and optional LAN ESC/POS printer configuration.
+**Solo nombre del negocio, sin logotipo** hides the logo in previews and both
+print modes while preserving the uploaded image. Uploads accept PNG, JPEG or WebP
+up to 2 MB and produce a monochrome PNG/raster up to 384×192 pixels.
+
+The network printer accepts private or loopback IPv4 addresses and a TCP port
+(9100 by default). Its test ticket requires owner authorization and never opens
+the cash drawer. The app server must be able to reach the printer.
+
+Browser preferences store the device label, print mode and paper-width override.
+The browser test uses the selected draft paper width. Printing errors show a
+dialog that can be dismissed or retried. A blank CLABE shows a notice without
+blocking manual transfer confirmation.
+**Access** manages personnel, role permissions, and server-stored terminal names
+and types.
 
 ## Statistics and reports (beta)
 

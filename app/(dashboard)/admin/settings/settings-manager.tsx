@@ -19,14 +19,35 @@ import {
   useDeviceSettingsHydration,
 } from "@/lib/device-settings";
 import { parseCents } from "@/lib/scaled-values";
+import {
+  DevicePrintingSection,
+  ReceiptSettingsSection,
+} from "@/components/printing";
+import { isAllowedLanPrinterHost } from "@/lib/printing/validation";
+import type { ReceiptBusinessInfo } from "@/lib/printing/types";
 
 type Alert = { type: "success" | "error"; message: string };
 
 export default function SettingsManager({
   settings,
+  operatorName = null,
 }: {
   settings: BusinessSettings;
+  operatorName?: string | null;
 }) {
+  const receiptBusiness: ReceiptBusinessInfo = {
+    businessName: settings.businessName,
+    businessAddress: settings.businessAddress,
+    businessPhone: settings.businessPhone,
+    receiptFooter: settings.receiptFooter,
+    paperWidth: settings.receiptPaperWidth,
+    logoDataUrl: settings.receiptLogoDataUrl,
+    showLogo: settings.receiptShowLogo,
+  };
+  const networkPrinterConfigured =
+    settings.networkPrinterEnabled &&
+    isAllowedLanPrinterHost(settings.networkPrinterHost);
+
   return (
     <Tabs defaultValue="business" className="w-full gap-4">
       <TabsList className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex">
@@ -37,11 +58,16 @@ export default function SettingsManager({
           <MonitorSmartphone className="h-4 w-4" /> Dispositivo
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="business">
+      <TabsContent value="business" className="space-y-6">
         <BusinessSettingsCard settings={settings} />
+        <ReceiptSettingsSection settings={settings} />
       </TabsContent>
       <TabsContent value="device">
-        <DeviceSettingsCard />
+        <DeviceSettingsCard
+          receiptBusiness={receiptBusiness}
+          networkPrinterConfigured={networkPrinterConfigured}
+          operatorName={operatorName}
+        />
       </TabsContent>
     </Tabs>
   );
@@ -164,7 +190,15 @@ function BusinessSettingsCard({ settings }: { settings: BusinessSettings }) {
   );
 }
 
-function DeviceSettingsCard() {
+function DeviceSettingsCard({
+  receiptBusiness,
+  networkPrinterConfigured,
+  operatorName,
+}: {
+  receiptBusiness: ReceiptBusinessInfo;
+  networkPrinterConfigured: boolean;
+  operatorName: string | null;
+}) {
   useDeviceSettingsHydration();
   const hydrated = useDeviceSettings((s) => s.hydrated);
 
@@ -183,13 +217,29 @@ function DeviceSettingsCard() {
         {/* Gate on hydration so the inner form's initial state is seeded
                     from localStorage in a single render (avoids syncing via an
                     effect and the server/client value mismatch). */}
-        {hydrated ? <DeviceSettingsForm /> : <DeviceSettingsSkeleton />}
+        {hydrated ? (
+          <DeviceSettingsForm
+            receiptBusiness={receiptBusiness}
+            networkPrinterConfigured={networkPrinterConfigured}
+            operatorName={operatorName}
+          />
+        ) : (
+          <DeviceSettingsSkeleton />
+        )}
       </CardContent>
     </Card>
   );
 }
 
-function DeviceSettingsForm() {
+function DeviceSettingsForm({
+  receiptBusiness,
+  networkPrinterConfigured,
+  operatorName,
+}: {
+  receiptBusiness: ReceiptBusinessInfo;
+  networkPrinterConfigured: boolean;
+  operatorName: string | null;
+}) {
   const deviceName = useDeviceSettings((s) => s.deviceName);
   const setDeviceName = useDeviceSettings((s) => s.setDeviceName);
 
@@ -206,30 +256,38 @@ function DeviceSettingsForm() {
   };
 
   return (
-    <>
-      {saved && (
-        <div className="rounded p-3 text-sm font-medium bg-green-100 text-green-700">
-          Preferencia guardada en este dispositivo.
-        </div>
-      )}
+    <div className="space-y-6">
+      <div className="space-y-4">
+        {saved && (
+          <div className="rounded p-3 text-sm font-medium bg-green-100 text-green-700">
+            Preferencia guardada en este dispositivo.
+          </div>
+        )}
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="deviceName">Nombre de este dispositivo</Label>
-        <Input
-          id="deviceName"
-          placeholder="Ej: Caja principal"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">
-          Ayuda a identificar esta terminal (mostrador, barra, móvil...).
-        </p>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="deviceName">Nombre de este dispositivo</Label>
+          <Input
+            id="deviceName"
+            placeholder="Ej: Caja principal"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Ayuda a identificar esta terminal (mostrador, barra, móvil...).
+          </p>
+        </div>
+
+        <Button onClick={handleSave} className="cursor-pointer">
+          Guardar en este dispositivo
+        </Button>
       </div>
 
-      <Button onClick={handleSave} className="cursor-pointer">
-        Guardar en este dispositivo
-      </Button>
-    </>
+      <DevicePrintingSection
+        receiptBusiness={receiptBusiness}
+        networkPrinterConfigured={networkPrinterConfigured}
+        operatorName={operatorName}
+      />
+    </div>
   );
 }
 

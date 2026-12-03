@@ -1,8 +1,9 @@
 import { getSettings } from "@/lib/actions/settings";
+import { auth } from "@/lib/auth";
 import SettingsManager from "./settings-manager";
 
 export default async function SettingsPage() {
-    const settings = await getSettings();
+    const [settings, session] = await Promise.all([getSettings(), auth()]);
 
     return (
         <div className="w-full max-w-3xl mx-auto p-4 md:p-6 space-y-6">
@@ -15,7 +16,10 @@ export default async function SettingsPage() {
                 </p>
             </div>
 
-            <SettingsManager settings={settings} />
+            <SettingsManager
+                settings={settings}
+                operatorName={session?.user?.name ?? null}
+            />
         </div>
     );
 }

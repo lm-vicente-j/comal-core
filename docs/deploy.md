@@ -235,8 +235,10 @@ stops responding. Size connection capacity for all running instances.
 
 Visible terminals check for shared changes every 10 seconds.
 They use polling rather than WebSockets.
-CLABE, cash-count tolerance and authorized terminal names/types are stored in
-the database. Optional local display labels stay in each browser. Saved counts retain the tolerance in effect at their cutoff;
+CLABE, cash-count tolerance, receipt metadata/logo, LAN printer configuration and
+authorized terminal names/types are stored in the database. Optional local display
+labels, receipt print modes and paper-width overrides stay in each browser.
+Saved counts retain the tolerance in effect at their cutoff;
 changing settings does not recalculate past counts.
 New physical counts accept coins starting at 50 cents. The shared form/parser
 catalog enforces this rule without a database migration or changes to stored
@@ -248,7 +250,26 @@ The server needs PostgreSQL. Local hosting does not add recovery when a
 connection fails. It does not add automatic backups.
 
 Bank reconciliation is not implemented. Jornadas do not close automatically.
-The app has no receipt printer integration.
+
+### Receipt printers
+
+Browser printing supports 58/80 mm receipts and PDF output. Select the matching
+paper width in business settings or override it per browser. The paid-receipt
+dialog uses the same styles as browser print output. Long printouts paginate on
+297 mm pages.
+
+Direct ESC/POS printing connects from the app server to a saved private or loopback
+IPv4 address and TCP port, 9100 by default. The server must share a reachable
+network with the printer; a cloud-hosted server cannot reach a printer on a
+terminal's private LAN. Use browser printing when that route is unavailable.
+Printer settings and the network test ticket require owner authorization.
+The test ticket never opens the cash drawer.
+
+Apply the receipt collection and drawer-claim migrations before serving requests.
+A paid receipt keeps the full `R-<receiptCollectionId>` folio across reprints.
+The drawer claim is saved before TCP transmission; after an uncertain failure,
+retrying prints without another drawer pulse. Kitchen orders and kitchen displays
+are outside the implementation.
 
 ## Verify the deployment
 

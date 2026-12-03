@@ -120,7 +120,15 @@
     "checksum": "5b4bbfbc66f1bb8859c2b7d799fd470071c34da24b9082fc07d8cdf6f2c5e1d8"
   },
   {
+    "name": "20261202120000_receipt_drawer_claim",
+    "checksum": "917da158d80d00a33af2de793ecb90b1aafccbf5296a0ceebeea46a0a989e51d"
+  },
+  {
     "name": "20261202140000_rename_savings_ledger_fields",
     "checksum": "cb62edd9986c2078d2c770c52c3610bb11a2bb71d65ea894278208b19008e471"
+  },
+  {
+    "name": "20261202150000_receipt_collection_id",
+    "checksum": "02de316e95bc56d71bc8b9f94d5140807fa8b8eaeb33a53baaf55222a1fdde2a"
   }
 ]

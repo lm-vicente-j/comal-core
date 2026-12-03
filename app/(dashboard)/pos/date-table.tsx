@@ -32,9 +32,9 @@ export default function DataTable({ data = [], onProductTap, pendingId = null, c
   }
 
   return (
-    <div className="w-full lg:h-full lg:mx-10">
+    <div className="w-full lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
 
-      <div className="flex w-full items-center pt-2 pb-4 lg:pt-4">
+      <div className="flex w-full shrink-0 items-center pt-2 pb-4 lg:pt-4">
         <Input
           placeholder="Buscar productos"
           value={query}
@@ -45,7 +45,7 @@ export default function DataTable({ data = [], onProductTap, pendingId = null, c
       </div>
 
       {/* Desktop (lg+): product grid */}
-      <ScrollArea className="hidden lg:grid h-[65%] w-full rounded-md border p-4">
+      <ScrollArea data-testid="pos-product-catalog" className="hidden min-h-0 w-full flex-1 rounded-md border p-4 lg:block">
         {dataProducts.length === 0 ? (
           <p role="status" aria-live="polite" className="py-8 text-center text-sm text-muted-foreground">
             {productsList.length === 0 ? "No se encontraron productos registrados" : "No hay productos."}

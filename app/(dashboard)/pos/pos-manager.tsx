@@ -22,6 +22,9 @@ import {
     isAccountSource,
     tableSource,
 } from "@/lib/pos-source";
+import { buildReceiptDocument } from "@/lib/printing/receipt-builder";
+import type { PosReceiptConfig } from "@/lib/printing/types";
+import { useReceiptPrinter } from "@/components/printing";
 
 interface PosManagerProps {
     products: Product[];
@@ -29,6 +32,8 @@ interface PosManagerProps {
     customerList: { id: number; customerName: string | null; alias: string | null }[];
     jornadaOpen: boolean;
     activeJornadaId: number | null;
+    receiptConfig: PosReceiptConfig;
+    operatorName: string | null;
 }
 
 function FilterSales(sales:Sale[], src:string):Sale[]{
@@ -40,7 +45,10 @@ function FilterSales(sales:Sale[], src:string):Sale[]{
 }
 
 
-export default function PosManager({ products, sales, customerList, jornadaOpen, activeJornadaId }: PosManagerProps) {
+export default function PosManager({ products, sales, customerList, jornadaOpen, activeJornadaId, receiptConfig, operatorName }: PosManagerProps) {
+    const printer = useReceiptPrinter({ config: receiptConfig });
+    const printDocument = printer.printDocument;
+    const printerDeviceName = printer.deviceName;
 
     const [tableNumber, setTableNumber] = useState(0);
     const [query, setQuery] = useState("");
@@ -309,6 +317,22 @@ export default function PosManager({ products, sales, customerList, jornadaOpen,
         resetConsecutiveTaps();
     };
 
+    const handlePrintPreCheck = useCallback((targetSales: Sale[], label: string) => {
+        if (targetSales.length === 0 || targetSales.some((s) => s.id < 0)) return;
+        const doc = buildReceiptDocument({
+            kind: "PRE_CHECK",
+            saleIds: targetSales.map((s) => s.id),
+            jornadaId: activeJornadaId,
+            accountLabel: label,
+            issuedAt: new Date().toISOString(),
+            operatorName,
+            terminalName: printerDeviceName.trim() || null,
+            sales: targetSales,
+            business: receiptConfig,
+        });
+        void printDocument(doc);
+    }, [activeJornadaId, operatorName, printDocument, printerDeviceName, receiptConfig]);
+
     const handleSetDialogOpen = (open: boolean) => {
         if (open && isMutatingSelection()) return;
         setDialogOpen(open);
@@ -418,11 +442,11 @@ export default function PosManager({ products, sales, customerList, jornadaOpen,
         // Mobile (< lg): single scrollable column ordered for the 3-tap sale
         // flow (context selector -> product grid -> recent orders).
         // Desktop (lg+): 40/60 two-column layout, products spanning the left.
-        <div className="z-0 flex w-full flex-col gap-3 p-3 lg:grid lg:h-full lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-0 lg:p-0">
+        <div className="z-0 flex w-full flex-col gap-3 p-3 lg:grid lg:min-h-0 lg:h-full lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-0 lg:p-0">
             {/* Sale controls go inert without an open jornada; the history below stays usable. */}
             <div
                 aria-disabled={!jornadaOpen}
-                className={`order-2 lg:order-none lg:col-start-1 lg:row-start-1 lg:row-span-2 lg:flex lg:h-full lg:items-center lg:justify-center ${!jornadaOpen ? "pointer-events-none opacity-50 select-none" : ""}`}
+                className={`order-2 lg:order-none lg:col-start-1 lg:row-start-1 lg:row-span-2 lg:mb-5 lg:flex lg:min-h-0 lg:items-stretch lg:px-10 ${!jornadaOpen ? "pointer-events-none opacity-50 select-none" : ""}`}
             >
                 <DataTable data={products} onProductTap={handleProductTap} coolingDownIds={coolingDownIds} />
             </div>
@@ -465,10 +489,16 @@ export default function PosManager({ products, sales, customerList, jornadaOpen,
                     currentCustomerID={currentCustomerID}
                     isMutating={creatingTicket || hasPendingSales || deletingCount > 0 || updatingQtyCount > 0}
                     onBusyChange={handleSettlementBusyChange}
+                    receiptConfig={receiptConfig}
+                    operatorName={operatorName}
+                    deviceName={printer.deviceName}
+                    printingReceipt={printer.printing}
+                    onPrintPreCheck={handlePrintPreCheck}
+                    onReceiptSettled={printer.recordSettledReceipt}
                 />
             </div>
 
-            <ScrollArea className="order-3 h-[50vh] w-full rounded-md border p-2 lg:order-none lg:col-start-2 lg:row-start-2 lg:mx-5 lg:mb-5 lg:h-auto lg:w-auto lg:p-4">
+            <ScrollArea data-testid="pos-account-products" className="order-3 h-[50vh] w-full rounded-md border p-2 lg:order-none lg:col-start-2 lg:row-start-2 lg:mx-5 lg:mb-5 lg:min-h-0 lg:h-auto lg:w-auto lg:p-4">
                 <Table>
                     <TableCaption>Pedidos de la cuenta seleccionada.</TableCaption>
                     <TableHeader>
@@ -511,6 +541,9 @@ export default function PosManager({ products, sales, customerList, jornadaOpen,
                     </p>
                 )}
             </ScrollArea>
+
+            {printer.receiptDialog}
+            {printer.portal}
         </div>
     );
 }

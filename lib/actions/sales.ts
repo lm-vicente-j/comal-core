@@ -503,6 +503,7 @@ export async function createSale(
                     paidAt: status === "PAID" ? new Date() : null,
                     paidJornadaId: status === "PAID" ? activeJornada.id : null,
                     collectedBy: status === "PAID" ? placedBy : null,
+                    receiptCollectionId: status === "PAID" ? randomUUID() : null,
                     jornadaId: activeJornada.id,
                     sale_items: {
                         create: itemsToInsert
@@ -736,7 +737,14 @@ export async function closeAccountAction(
     paymentMethod: "CASH" | "TRANSFER" = "CASH",
     saleIds?: number[],
     expectedTotal?: number,
-): Promise<ActionResult<{ count: number }>> {
+): Promise<ActionResult<{
+    count: number;
+    paidAt: string;
+    saleIds: number[];
+    jornadaId: number;
+    collectorName: string | null;
+    receiptCollectionId: string;
+}>> {
     const session = await auth();
     if (!session?.user) return actionFail("UNAUTHORIZED");
     if (!await canCurrentUser("sales.create")) return actionFail("FORBIDDEN");
@@ -757,7 +765,14 @@ export async function closeAccountAction(
         return actionFail("INVALID_INPUT");
     }
     try {
-        const txResult = await prisma.$transaction(async (tx): Promise<ActionResult<{ count: number }>> => {
+        const txResult = await prisma.$transaction(async (tx): Promise<ActionResult<{
+            count: number;
+            paidAt: string;
+            saleIds: number[];
+            jornadaId: number;
+            collectorName: string | null;
+            receiptCollectionId: string;
+        }>> => {
             const activeJornada = await lockOpenJornada(tx);
             if (!activeJornada) return actionFail("NO_OPEN_JORNADA");
             if (uniqueSaleIds.length === 0) return actionFail("NO_SALES_TO_CLOSE");
@@ -794,6 +809,7 @@ export async function closeAccountAction(
             }
 
             const paidAt = new Date();
+            const receiptCollectionId = randomUUID();
             const { count } = await tx.sales.updateMany({
                 where: { id: { in: uniqueSaleIds }, status: "UNPAID", jornadaId: activeJornada.id },
                 data: {
@@ -802,11 +818,19 @@ export async function closeAccountAction(
                     paidAt,
                     paidJornadaId: activeJornada.id,
                     collectedBy: collectionUserId,
+                    receiptCollectionId,
                     source_type: isFreeTicket(cleanSourceType) ? FREE_SALE_SOURCE : cleanSourceType,
                 },
             });
             if (count !== uniqueSaleIds.length) throw new Error("SALES_CHANGED");
-            return actionOk({ count });
+            return actionOk({
+                count,
+                paidAt: paidAt.toISOString(),
+                saleIds: uniqueSaleIds,
+                jornadaId: activeJornada.id,
+                collectorName: session.user.name ?? null,
+                receiptCollectionId,
+            });
         });
 
         if (txResult.success) {

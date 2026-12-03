@@ -1,4 +1,5 @@
 "use server"
+import { randomUUID } from "node:crypto";
 import { toSafeInteger } from "@/lib/scaled-values";
 import z from "zod"
 import { readNetSavingsCashOut } from "@/lib/savings-accounting";
@@ -550,12 +551,13 @@ export async function payAccount(
             }
 
             const claimed: typeof dbSales = [];
+            const receiptCollectionId = randomUUID();
             for (const s of dbSales) {
                 // Atomic claim: the WHERE status guard means only one
                 // concurrent transaction can succeed for a given sale.
                 const { count } = await tx.sales.updateMany({
                     where: { id: s.id, status: "DEBT" },
-                    data: { status: SaleStatus.PAID, payment_method: paymentMethod, paidAt: now, paidJornadaId: activeJornada.id, collectedBy },
+                    data: { status: SaleStatus.PAID, payment_method: paymentMethod, paidAt: now, paidJornadaId: activeJornada.id, collectedBy, receiptCollectionId },
                 });
                 if (count === 1) claimed.push(s);
             }
