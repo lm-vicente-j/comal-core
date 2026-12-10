@@ -5,6 +5,27 @@ This file records notable Comal Core changes using
 
 ## [Unreleased]
 
+## [1.1.0-demo.2] - 2026-12-10
+
+### Fixed
+
+- Restore the validated public Host in Amplify's middleware compute entrypoint
+  before Comal checks the request origin, preventing HTTP 421 for the internal
+  transport hostname. Keep exact hostname, HTTPS and forwarding-header checks.
+
+### Added
+
+- Tests against the generated middleware bundle that reproduce the adapter's
+  HTTP 421 and verify canonical requests and rejected foreign forwarding values.
+- Focused boundary tests for disabled demo mode, malformed forwarding headers,
+  port mismatches and explicit host trust.
+
+### Changed
+
+- Run `npm run demo:build` for Amplify deployments, adding the version-checked
+  middleware workaround after the official Next.js adapter completes.
+- Document the build step and HTTP 421 checks in the demo deployment guide.
+
 ## [1.1.0-demo.1] - 2026-12-10
 
 ### Fixed
@@ -653,7 +674,8 @@ This file records notable Comal Core changes using
 - Initial application generated from Create Next App.
 
 [Unreleased]: https://github.com/lm-vicente-j/comal-core/compare/v1.0.0...HEAD
-[1.1.0-demo.1]: https://github.com/lm-vicente-j/comal-core/compare/91d2b9e...demo
+[1.1.0-demo.2]: https://github.com/lm-vicente-j/comal-core/compare/ef38d32...demo
+[1.1.0-demo.1]: https://github.com/lm-vicente-j/comal-core/compare/91d2b9e...ef38d32
 [1.1.0-demo.0]: https://github.com/lm-vicente-j/comal-core/compare/v1.0.0...91d2b9e
 [1.0.0]: https://github.com/lm-vicente-j/comal-core/compare/37173f0...v1.0.0
 [2026-10-01]: https://github.com/lm-vicente-j/comal-core/compare/33cdbce...37173f0

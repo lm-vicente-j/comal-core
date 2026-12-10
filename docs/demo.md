@@ -21,7 +21,7 @@ preserve demo records and terminal approvals.
    | Setting | Value |
    | --- | --- |
    | Install | `npm ci` |
-   | Build | `npm run demo:prepare && npx --no-install @aws-amplifygen3/adapter-nextjs` |
+   | Build | `npm run demo:build` |
    | Output directory | `.amplify` |
 
 4. Add these variables to the **production** environment:
@@ -62,6 +62,25 @@ Preview environments have separate databases, variables and secrets. Configure
 an explicit `AUTH_URL` for each environment. Comal accepts only that canonical
 origin, so use its hostname when opening the app. Verify the deployed proxy's
 host and protocol headers if `/login` reports an origin mismatch.
+
+## Resolve a misdirected request
+
+For HTTP 421, first check that `AUTH_URL` matches the HTTPS origin in the browser
+and that `AUTH_TRUST_HOST=true` is set in the deployed environment. Redeploy after
+changing either value.
+
+The demo build also restores the public `Host` at Amplify's middleware HTTP
+boundary. Adapter 1.1.0 restores it in the application server but leaves the
+internal transport host in middleware. Comal accepts the restored host only when
+Amplify's forwarded hostname and HTTPS protocol pass the existing canonical
+origin checks. Foreign hosts, header lists and contradictory forwarding values
+remain rejected. Other hosting paths keep their existing validation.
+
+Use `npm run demo:build` as the deployment build command so this step runs after
+the official adapter. The final log line is
+`Amplify middleware public-host restoration installed.` The build checks the
+adapter version and entrypoint before adding the workaround; review it when
+upgrading the adapter.
 
 ## Recover a failed migration deployment
 
@@ -170,6 +189,7 @@ npm run test:unit -- tests/unit/amplify-transactions.test.ts tests/unit/demo-con
 npm test -- tests/integration/demo.test.ts
 npm test -- --config vitest.amplify.config.ts
 npm run demo:build
+npm test -- --config vitest.amplify-host.config.ts
 npm run demo:test:e2e
 ```
 
@@ -184,6 +204,11 @@ generated Amplify SQL before testing terminal approval, ordering, collection,
 cross-connection updates and revocation. The migration suite checks atomic
 rollback and recovery from the reported partial deployment. Local checks do not
 verify AWS provisioning, IAM permissions or the final hosting proxy.
+
+The middleware suite launches the generated Amplify compute bundle twice. It
+reproduces HTTP 421 with the official entrypoint, then checks that the restored
+canonical request passes while foreign forwarding headers still fail. It needs
+a completed demo build and permission to open local sockets and child processes.
 
 Further reading: [AWS app creation](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-your-app-app.html),
 [Next.js adapter](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-amplify-support.html),

@@ -1,6 +1,6 @@
 {
   "name": "comal-core",
-  "version": "1.1.0-demo.1",
+  "version": "1.1.0-demo.2",
   "private": true,
   "license": "Apache-2.0",
   "engines": {
@@ -25,7 +25,7 @@
     "test:installation": "playwright test --config playwright.installation.config.ts",
     "migrations:manifest": "node scripts/migration-manifest.mjs --write",
     "demo:prepare": "tsx scripts/demo-prepare.ts",
-    "demo:build": "npm run demo:prepare && adapter-nextjs",
+    "demo:build": "npm run demo:prepare && node scripts/amplify-build.mjs",
     "demo:migrations": "node scripts/amplify-migrations.mjs --write",
     "demo:test:e2e": "playwright test --config playwright.demo.config.ts"
   },
