@@ -15,6 +15,8 @@ export default async function setup() {
       try {
         await client.query("BEGIN");
         await client.query(await readFile(`migrations/${file}`, "utf8"));
+        // A migration containing COMMIT would otherwise silently pass this test.
+        await client.query("SAVEPOINT comal_migration_still_atomic");
         await client.query("COMMIT");
       } catch (error) { await client.query("ROLLBACK"); throw error; }
       finally { client.release(); }

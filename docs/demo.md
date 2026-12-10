@@ -1,166 +1,192 @@
-# Amplify demo
+# Deploy and try the Amplify demo
 
-The `demo` branch targets the new Amplify service (Gen 3), with its integrated
-PostgreSQL backend. It uses Node.js 24 and keeps Comal's Auth.js login, PINs,
-terminal approval, permissions and transaction checks. The Amplify authentication
-service is unused and its email/password login is disabled in `amplify.jsonc`.
+The `demo` branch runs Comal on Amplify Gen 3 with managed PostgreSQL and Node.js
+24. It keeps Comal's Auth.js login, staff PINs, terminal approval and permissions.
+Amplify's separate email/password sign-in is disabled in `amplify.jsonc`.
 
-This is a public demonstration with shared fictitious data and documented login
-credentials. Use a dedicated empty app/database. Never enable `COMAL_DEMO` on a
-real installation. Initialization refuses an existing non-demo installation;
-redeployments preserve an initialized demo's records and terminal approvals.
+Use a dedicated demo app and database. The accounts below are public, and all
+visitors share the same fictitious business data. Set `COMAL_DEMO=true` only for
+this app. Initialization requires an empty installation; subsequent deployments
+preserve demo records and terminal approvals.
 
-## Deploy from the console
+## Deploy from GitHub
 
-1. Push the `demo` branch to your GitHub repository and select that branch in
-   Amplify. The initial app creation from the console deploys to the environment
-   named `production`; that name does not make this a real business installation.
-2. Name the app `comal-demo` (or another available name), keep root `./`, select
-   Next.js, and enable **Add a database and authentication**. Keep Amplify's
-   automatically created IAM role. Comal's server requires the backend connection
-   permissions described in the database connection documentation below.
-3. Use the committed `amplify.jsonc` build settings: install `npm ci`, build
-   `npm run demo:prepare && npx --no-install @aws-amplifygen3/adapter-nextjs`, output
-   `.amplify`. Do not use the older Amplify Hosting `amplify.yml` workflow.
-4. Configure these variables for the environment before its successful build:
+1. In Amplify, select the repository and the **demo** branch. For a new app,
+   Amplify deploys this branch to the environment named **production**.
+2. Set the app name to `comal-demo`, the root directory to `./`, and the framework
+   to **Next.js**. Enable **Add a database and authentication** and keep the
+   automatically created IAM role.
+3. Use the build settings committed in `amplify.jsonc`:
+
+   | Setting | Value |
+   | --- | --- |
+   | Install | `npm ci` |
+   | Build | `npm run demo:prepare && npx --no-install @aws-amplifygen3/adapter-nextjs` |
+   | Output directory | `.amplify` |
+
+4. Add these variables to the **production** environment:
 
    | Variable | Value | Secret |
    | --- | --- | --- |
    | `COMAL_DEMO` | `true` | No |
-   | `AUTH_URL` | Exact assigned HTTPS origin or configured custom domain, with no path | No |
+   | `AUTH_URL` | The app's exact HTTPS origin, without a path | No |
    | `AUTH_TRUST_HOST` | `true` | No |
-   | `AUTH_SECRET` | Independent random value of at least 32 characters | Yes |
-   | `PIN_LOOKUP_SECRET` | Another random value of at least 32 characters; keep stable | Yes |
-   | `INSTALLATION_SECRET` | Another random value of at least 32 characters | Yes |
+   | `AUTH_SECRET` | An independent random value of at least 32 characters | Yes |
+   | `PIN_LOOKUP_SECRET` | A different random value of at least 32 characters | Yes |
+   | `INSTALLATION_SECRET` | A third random value of at least 32 characters | Yes |
 
-   Generate each secret separately with `openssl rand -hex 32`. Use Amplify's
-   **Secret** option and make them available to both build and server runtime
-   (scope `ALL` in the CLI). These are Comal secrets, so do not give them the
-   backend-only scope or a `NEXT_PUBLIC_` prefix. Do not set `NODE_ENV=development`.
+   Run `openssl rand -hex 32` separately for each secret. Select **Secret** and
+   make these values available to both the build and server runtime (`ALL` scope
+   in the CLI). Keep `PIN_LOOKUP_SECRET` stable. Do not use `NEXT_PUBLIC_` names
+   or set `NODE_ENV=development`.
 
-   If the initial creation screen does not expose environment variables or the
-   assigned URL yet, create the app, then configure them in **Environment
-   variables** and redeploy. The preparation script fails before creating demo
-   data when its required secrets are missing. Take `AUTH_URL` from the app's
-   actual URL; its name can have an availability suffix.
+   If the creation screen does not show the assigned URL or secret settings,
+   create the app first. Then add the values under **Environment variables →
+   Add → Manual** and redeploy. Preparation stops before loading demo data if a
+   required secret is missing.
+5. Choose **Create and Deploy** or **Redeploy**, then check the migration and
+   build logs. Open `/login` and `/demo` on the hostname set in `AUTH_URL`.
 
-   Amplify supplies `AMPLIFY_BACKEND_BRANCH_ARN`, `AMPLIFY_DATABASE_HOST`,
-   `AMPLIFY_DATABASE_PORT`, `AMPLIFY_DATABASE_NAME` and the other backend bindings.
-   Do not override those or copy a temporary database token into `DATABASE_URL`.
-5. Create/deploy and inspect the migration and build logs. Open `/login` and
-   `/demo` on the exact `AUTH_URL` hostname. Other deployment hostnames are rejected
-   by Comal's canonical-host checks. If login reports a proxy-header mismatch,
-   inspect the actual hosting headers; do not disable those checks.
+Amplify supplies the backend bindings, including `AMPLIFY_BACKEND_BRANCH_ARN`,
+`AMPLIFY_DATABASE_HOST`, `AMPLIFY_DATABASE_PORT` and `AMPLIFY_DATABASE_NAME`.
+Do not override them or store a temporary database token in `DATABASE_URL`.
+The server's role needs the permissions listed in
+[AWS's database connection guide](https://docs.aws.amazon.com/amplify/latest/userguide/backend-database-connect.html).
 
-For a console-created app the checkbox creates the backend. If you instead add
-the backend later, a Git push alone does not create it: follow AWS's add-backend
-flow with `aws amplifygen3 app edit --app <name> --backend add` or a CLI deployment.
-Set the `name` in `amplify.jsonc` to your app's actual name before using CLI deploys.
+The creation checkbox provisions the backend. To add one to an existing app,
+follow [AWS's add-backend flow](https://docs.aws.amazon.com/amplify/latest/userguide/backend-add-remove.html);
+a Git push alone does not create it. Before a CLI deployment, make sure the
+`name` in `amplify.jsonc` matches the app's actual name.
 
-Preview environments have separate databases, variables and secrets. Configure an
-explicit canonical `AUTH_URL` for a preview too. Do not assume a preview shares
-production data, users or terminal authorizations.
+Preview environments have separate databases, variables and secrets. Configure
+an explicit `AUTH_URL` for each environment. Comal accepts only that canonical
+origin, so use its hostname when opening the app. Verify the deployed proxy's
+host and protocol headers if `/login` reports an origin mismatch.
+
+## Recover a failed migration deployment
+
+Amplify runs each migration in its own transaction. Its generated SQL must not
+contain top-level `BEGIN`, `COMMIT` or equivalent transaction boundaries.
+The generator removes those wrappers while preserving quoted function bodies
+and the original Prisma files and checksums.
+
+If deployment stops at
+`20260720154500_remove_auto_closed_jornada_status`, deploy the corrected `demo`
+branch. Keep the 15 successfully applied migrations and their history intact.
+The pending migration accepts two known states: it rebuilds the enum if
+`AUTO_CLOSED` still exists, or continues if the enum already contains only `OPEN`
+and `CLOSED`. It records the matching Prisma history row once, including when a
+transaction-boundary failure has already persisted that row.
+
+Unexpected enum labels, temporary types or a mismatched column type stop the
+migration for inspection. Do not delete migration history, reset the database
+or manually mark the file as applied to bypass that check. Inspect the database
+logs for the failed deployment before taking further action.
+
+Only unrecorded migrations can be corrected in place. Amplify checks the content
+of applied files; editing one causes a checksum error. A successful retry keeps
+the applied files unchanged and resumes the pending migrations.
 
 ## Try two devices on one computer
 
-Open `/demo` in Chrome or Edge. Caja uses the browser's ordinary session;
-Mesero uses a credentialless iframe with separate cookies and storage. The
-browser support check prevents loading the second ordinary session as if it were
-an independent device in unsupported browsers.
+Open `/demo` in Chrome or Edge. The **Caja** panel uses the browser's normal
+session. **Mesero** uses a separate, temporary cookie and storage context, so the
+two panels can sign in independently.
 
-| Actor | Login |
+| Account | Initial credentials |
 | --- | --- |
 | Owner | `admin@demo.com` / `demopass123456` |
 | Waiter | Mobile terminal, username `mesero`, PIN `123456` |
 | Supervisor | Mobile terminal, username `supervisor`, PIN `654321` |
 
-The initial dataset contains four products, supplies, four customers, an open
-shift with $500 opening cash, and a $50 debt for Ana Demo.
+The initial data includes four products, supplies, four customers, an open shift
+with $500 in opening cash, and a $50 debt for Ana Demo.
 
-1. Sign in as the owner in Caja. In Mesero, choose **Autorizar dispositivo →
-   Solicitar acceso**. In Caja → Access → Dispositivos, match the code, enter a
-   name and approve it as **Móvil**. Continue in Mesero and sign in with its PIN.
-2. In both panels choose **Mesas → 1**. Add a taco in Mesero. Check that Caja
-   receives the $25 order without reloading the document. Charge it in Caja,
-   enter the received cash, and verify that Mesero's open account clears.
-3. Open Deudores in both panels. Charge Ana Demo's $50 debt in Caja and check
-   that it disappears in Mesero too. This debt exists only until someone pays it;
-   create another customer account and convert it to debt to repeat the flow.
-4. In Caja → Access, revoke the Mesero terminal. Its next synchronization request
-   validates the current terminal and sends it back to login. The owner stays in.
+1. **Approve the waiter terminal.** Sign in as the owner in Caja. In Mesero,
+   choose **Autorizar dispositivo → Solicitar acceso**. In Caja, open **Access →
+   Dispositivos**, match the request code, enter a device name and approve it as
+   **Móvil**. Continue in Mesero and sign in with the waiter account.
+2. **Take and collect an order.** Select **Mesas → 1** in both panels. Add a taco
+   in Mesero and confirm that Caja shows the $25 order. Collect it in Caja, enter
+   the cash received and confirm that Mesero's open account clears.
+3. **Collect a debt.** Open Deudores in both panels, collect Ana Demo's $50 debt
+   in Caja and confirm that it disappears in Mesero. To repeat the exercise,
+   create another customer account and convert its order to debt.
+4. **Revoke access.** In Caja, revoke the Mesero terminal under **Access →
+   Dispositivos**. Its next synchronization check returns Mesero to login while
+   the owner stays signed in.
 
-Reloading or leaving `/demo` discards the Mesero iframe's temporary cookies. It
-needs a new terminal approval afterward. For sessions that survive a reload,
-use two browser profiles, normal and private windows, or two physical devices.
-Two ordinary tabs share authentication cookies and represent one device.
+Reloading or leaving `/demo` discards Mesero's temporary session and requires a
+new terminal approval. For persistent sessions, use two browser profiles, a
+normal and a private window, or two physical devices. Two normal tabs share
+cookies and represent one device. Unsupported browsers show instructions for
+using separate profiles instead of loading two panels with shared credentials.
 
-## How deployment and synchronization work
+Use browser receipt printing. The cloud server cannot reach a visitor's LAN
+printer, and direct network printing is disabled in demo mode.
 
-`migrations/` is generated from the unchanged SQL in `prisma/migrations/`. Each
-Amplify migration also records the original Prisma name and SHA-256 checksum in
-`public._prisma_migrations` in the same transaction. Comal therefore retains its
-existing startup checks. The generated files revoke Data API role access to
-Comal's tables, sequences and functions; access continues through authorized
-server actions. No Comal data is read through the public Amplify client SDK.
+## Migration and synchronization behavior
 
-After intentionally adding an application migration, run
-`npm run migrations:manifest` and `npm run demo:migrations`, then commit both
-inventories and the generated SQL. Do not edit previously applied migrations.
-The build checks generated SQL against its original sources.
+`npm run demo:migrations` generates `migrations/` from `prisma/migrations/`.
+Each Amplify file applies the schema change and records its original Prisma name
+and SHA-256 checksum in the same transaction. Comal's startup checks still verify
+the original migration inventory. The generated SQL revokes Data API access to
+Comal's public tables, sequences and functions; authorized server actions handle
+application reads and writes.
 
-Amplify applies the SQL before building. `demo:prepare` checks the schema and
-initializes the small dataset once under an advisory transaction lock. In a
-local PostgreSQL setup it first applies the normal Prisma migrations. It never
-runs the large, destructive development seed in `prisma/seed.ts`.
+After adding a Prisma migration, run `npm run migrations:manifest` and
+`npm run demo:migrations`, then commit both inventories and the SQL. Do not edit
+an applied migration. The build checks generated files against their sources.
 
-The database connector obtains and refreshes temporary AWS credentials for new
-pool connections. It retains certificate verification and rotates pooled
-connections before the relay's session lifetime limit.
+Amplify applies migrations before building. `demo:prepare` verifies the schema
+and initializes the small dataset once under an advisory transaction lock. With
+local PostgreSQL, it first applies Prisma migrations. It does not run the large,
+destructive development seed in `prisma/seed.ts`. The AWS connector refreshes
+credentials for new connections and rotates pooled connections before the
+relay's session limit.
 
-Only demo mode uses bounded `/api/demo/sync` requests every three seconds while
-a dashboard is visible. The endpoint checks the current session/terminal and
-returns an opaque revision of committed PostgreSQL rows. On a changed revision,
-existing views and open debt confirmations refresh from their authorized reads.
-Hidden tabs stop polling; failed requests back off and revoked sessions stop.
-This supports different serverless instances without a permanent SSE connection.
-It scans the small demo tables and is not intended for large production datasets.
-Without `COMAL_DEMO=true`, the application retains the existing SSE transport and
-disables the demo page and sync endpoint. Demo mode allows same-origin framing
-for the two panels; ordinary builds retain `X-Frame-Options: DENY`.
+Visible demo dashboards make an authenticated `/api/demo/sync` request every
+three seconds. The endpoint validates current user and terminal access, then
+returns an opaque revision of committed rows. A changed revision refreshes the
+existing views and debt confirmations through their authorized reads. Hidden
+tabs stop polling; failed requests back off and revoked sessions stop retrying.
+This scans the small demo dataset and supports separate serverless instances.
 
-Cloud hosting cannot reach a receipt printer on a visitor's LAN. Use browser
-printing in this demo. Host and forwarded-header behavior still needs checking
-on the final Amplify URL; a successful local build does not validate AWS IAM,
-database provisioning or the deployed proxy.
+Without `COMAL_DEMO=true`, the demo page and sync endpoint are disabled. Ordinary
+mode uses the existing SSE transport and denies framing. Demo mode permits only
+same-origin framing for the workbench.
 
 ## Verify locally
 
-With Node.js 24 and an isolated PostgreSQL database, set the variables above,
-plus `DATABASE_URL` and `DIRECT_URL`, and run `npm run demo:prepare` followed by
-`npm run dev`. For a local origin use `AUTH_URL=http://localhost:3000`.
-`npm run demo:build` emits the actual Amplify deployment bundle under `.amplify`.
+Use Node.js 24 and an isolated PostgreSQL database. Set the variables above plus
+`DATABASE_URL` and `DIRECT_URL`; for local development, set
+`AUTH_URL=http://localhost:3000`. Run `npm run demo:prepare`, then `npm run dev`.
+`npm run demo:build` creates the deployable bundle in `.amplify`.
 
-Automated checks:
+Run the focused checks:
 
 ```bash
-npm run test:unit -- tests/unit/demo-config.test.ts tests/unit/demo-sync.test.ts
+npm run test:unit -- tests/unit/amplify-transactions.test.ts tests/unit/demo-config.test.ts tests/unit/demo-sync.test.ts
 npm test -- tests/integration/demo.test.ts
+npm test -- --config vitest.amplify.config.ts
 npm run demo:build
 npm run demo:test:e2e
 ```
 
-Integration tests require `TEST_DATABASE_URL` with a name ending in `_test`.
-Browser tests require `E2E_DATABASE_URL` ending in `_test_e2e`, and optionally
-`CHROMIUM_EXECUTABLE_PATH`. Both erase their selected test database. The browser
-suite uses the production build; compile with `COMAL_DEMO=true` first. It serves
-that build locally with the fixture secrets and `http://localhost:3140` origin.
-The browser setup installs the generated Amplify SQL before exercising the real two-panel
-authorization, order, collection, cross-connection update and revocation flows.
+The integration suite requires `TEST_DATABASE_URL`; the migration-recovery suite
+requires `AMPLIFY_MIGRATION_TEST_DATABASE_URL`. Each database name must end in
+`_test`. Browser tests require `E2E_DATABASE_URL` ending in `_test_e2e`, with an
+optional `CHROMIUM_EXECUTABLE_PATH`. These suites erase their selected test data.
 
-AWS references: [create an app](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-your-app-app.html),
+Build with `COMAL_DEMO=true` before running the browser suite. It serves the
+production build at `http://localhost:3140` with fixture secrets and installs the
+generated Amplify SQL before testing terminal approval, ordering, collection,
+cross-connection updates and revocation. The migration suite checks atomic
+rollback and recovery from the reported partial deployment. Local checks do not
+verify AWS provisioning, IAM permissions or the final hosting proxy.
+
+Further reading: [AWS app creation](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-your-app-app.html),
 [Next.js adapter](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-amplify-support.html),
-[database connections and IAM permissions](https://docs.aws.amazon.com/amplify/latest/userguide/backend-database-connect.html),
-[migrations](https://docs.aws.amazon.com/amplify/latest/userguide/backend-data.html),
-[secrets](https://docs.aws.amazon.com/amplify/latest/userguide/environment-secrets.html).
-The iframe storage lifecycle is documented by
-[MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/IFrame_credentialless).
+[SQL migrations](https://docs.aws.amazon.com/amplify/latest/userguide/backend-data.html),
+[secret management](https://docs.aws.amazon.com/amplify/latest/userguide/environment-secrets.html)
+and [iframe storage isolation](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/IFrame_credentialless).

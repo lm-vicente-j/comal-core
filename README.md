@@ -65,7 +65,7 @@
 
 ## Project status
 
-> **Comal Core 1.1.0-demo.0 is the public Amplify demo on the `demo` branch.**
+> **Comal Core 1.1.0-demo.1 is the public Amplify demo on the `demo` branch.**
 > Follow the [demo deployment guide](docs/demo.md) to configure hosting and try two devices.
 > Licensed under Apache 2.0.
 > See the [Changelog](CHANGELOG.md) for release history.

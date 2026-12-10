@@ -5,6 +5,23 @@ This file records notable Comal Core changes using
 
 ## [Unreleased]
 
+## [1.1.0-demo.1] - 2026-12-10
+
+### Fixed
+
+- Remove top-level transaction boundaries from generated Amplify SQL while
+  preserving quoted function bodies and original Prisma migration checksums.
+- Resume the JornadaStatus migration after a transaction-boundary failure,
+  accepting the known before/after enum states and preserving committed data
+  without duplicating Prisma history.
+- Require migration tests to verify that each SQL file leaves its enclosing
+  transaction open; cover atomic rollback and recovery after 15 applied files.
+
+### Changed
+
+- Clarify the demo deployment guide, partial-deployment recovery, device flows
+  and local verification commands.
+
 ## [1.1.0-demo.0] - 2026-12-10
 
 ### Added
@@ -636,7 +653,8 @@ This file records notable Comal Core changes using
 - Initial application generated from Create Next App.
 
 [Unreleased]: https://github.com/lm-vicente-j/comal-core/compare/v1.0.0...HEAD
-[1.1.0-demo.0]: https://github.com/lm-vicente-j/comal-core/compare/v1.0.0...demo
+[1.1.0-demo.1]: https://github.com/lm-vicente-j/comal-core/compare/91d2b9e...demo
+[1.1.0-demo.0]: https://github.com/lm-vicente-j/comal-core/compare/v1.0.0...91d2b9e
 [1.0.0]: https://github.com/lm-vicente-j/comal-core/compare/37173f0...v1.0.0
 [2026-10-01]: https://github.com/lm-vicente-j/comal-core/compare/33cdbce...37173f0
 [2026-09-30]: https://github.com/lm-vicente-j/comal-core/compare/d7b19c2...33cdbce
