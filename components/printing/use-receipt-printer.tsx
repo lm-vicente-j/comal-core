@@ -25,6 +25,8 @@ export interface ReceiptPrintErrorState {
 
 function mapNetworkErrorMessage(code: string | undefined): string {
   switch (code) {
+    case "DEMO_BROWSER_PRINT_ONLY":
+      return "En la demo, imprime el recibo desde el navegador.";
     case "PRINTER_NOT_CONFIGURED":
       return "La impresora de red no está configurada o está deshabilitada.";
     case "PRINTER_UNREACHABLE":

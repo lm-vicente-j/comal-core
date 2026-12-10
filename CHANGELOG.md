@@ -5,6 +5,29 @@ This file records notable Comal Core changes using
 
 ## [Unreleased]
 
+## [1.1.0-demo.0] - 2026-12-10
+
+### Added
+
+- Amplify Gen 3 demo configuration, PostgreSQL credential connector, and generated
+  SQL migrations that preserve Prisma migration names and checksums.
+- Explicit `COMAL_DEMO` opt-in, one-time fictitious accounts and sample data, and
+  a two-device workbench at `/demo` with separate cashier and waiter sessions.
+- Authenticated database revision polling for synchronization across serverless
+  instances, including current terminal access checks and visibility-aware retries.
+- Demo deployment instructions and unit, PostgreSQL integration, and production
+  browser coverage for initialization, authorization, orders, collection and
+  terminal revocation.
+
+### Changed
+
+- Pin the demo branch to Node.js 24.24.0 and package version 1.1.0-demo.0.
+- Build Amplify artifacts with the official Next.js adapter; preserve demo data
+  on redeploy and refuse initialization over an existing non-demo installation.
+- Use browser receipt printing in demo mode and allow same-origin framing for
+  the workbench. Ordinary mode retains its existing SSE transport and frame denial.
+- Exclude generated Amplify bundles from Git, TypeScript and ESLint inputs.
+
 ## [1.0.0] - 2026-12-03
 
 ### Added
@@ -613,6 +636,7 @@ This file records notable Comal Core changes using
 - Initial application generated from Create Next App.
 
 [Unreleased]: https://github.com/lm-vicente-j/comal-core/compare/v1.0.0...HEAD
+[1.1.0-demo.0]: https://github.com/lm-vicente-j/comal-core/compare/v1.0.0...demo
 [1.0.0]: https://github.com/lm-vicente-j/comal-core/compare/37173f0...v1.0.0
 [2026-10-01]: https://github.com/lm-vicente-j/comal-core/compare/33cdbce...37173f0
 [2026-09-30]: https://github.com/lm-vicente-j/comal-core/compare/d7b19c2...33cdbce

@@ -1,5 +1,7 @@
 # Deployment
 
+For the public Amplify demo on the `demo` branch, see [Demo deployment](demo.md).
+
 Comal Core can run on your own Next.js server or on Vercel with PostgreSQL.
 This guide includes the Vercel/Supabase connection pattern. The repository has
 no application Docker setup or deployment CI workflow. Repository checks use
@@ -8,7 +10,7 @@ disposable PostgreSQL service containers, including an isolated browser-test job
 
 ## Install and build
 
-On a self-hosted server, use Node.js `26.14.0` LTS, pinned in [`.nvmrc`](../.nvmrc).
+On a self-hosted server, use Node.js `24.24.0` LTS, pinned in [`.nvmrc`](../.nvmrc).
 With nvm, run `nvm install` and `nvm use` in the repository root before building.
 
 ```bash

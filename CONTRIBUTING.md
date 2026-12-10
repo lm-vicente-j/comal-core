@@ -16,7 +16,7 @@ Remove secrets, credentials, and real customer data from logs, screenshots, and 
 
 Follow [Getting started](docs/getting-started.md) to configure a local environment:
 
-1. Use the Node.js version pinned in [`.nvmrc`](.nvmrc) (`26.14.0` LTS).
+1. Use the Node.js version pinned in [`.nvmrc`](.nvmrc) (`24.24.0` LTS).
 2. Install locked dependencies with `npm ci`. Its `postinstall` script generates the Prisma client.
 3. Configure separate disposable PostgreSQL databases for development, integration tests, and browser tests. Never run test suites or the demo seed against a production or shared database.
 

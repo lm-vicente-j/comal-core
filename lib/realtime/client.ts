@@ -228,10 +228,13 @@ function createSseParser(onEvent: (event: ParsedSseEvent) => void) {
 export function startRealtimeClient({
   onRouteRefresh,
   onAuthRevoked,
+  demo = false,
 }: {
   onRouteRefresh: RouteRefreshHandler;
   onAuthRevoked: AuthRevokedHandler;
+  demo?: boolean;
 }): () => void {
+  if (demo) return startDemoSyncClient(onRouteRefresh, onAuthRevoked);
   debtSnapshots.clear();
   activeRouteRefresh = onRouteRefresh;
 
@@ -473,6 +476,71 @@ export function startRealtimeClient({
     window.removeEventListener("online", handleOnline);
     window.removeEventListener("pagehide", handlePageHide);
     window.removeEventListener("pageshow", handlePageShow);
+  };
+}
+
+/** Bounded requests, with a fresh database-backed session check on every poll. */
+function startDemoSyncClient(onRouteRefresh: RouteRefreshHandler, onAuthRevoked: AuthRevokedHandler): () => void {
+  activeRouteRefresh = onRouteRefresh;
+  debtSnapshots.clear();
+  let disposed = false;
+  let stopped = false;
+  let revision: string | null = null;
+  let controller: AbortController | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let retryAttempt = 0;
+  const hidden = () => document.visibilityState === "hidden";
+  const poll = async () => {
+    if (disposed || stopped || controller || hidden()) return;
+    controller = new AbortController();
+    const timeout = setTimeout(() => controller?.abort(), 15_000);
+    try {
+      const response = await fetch("/api/demo/sync", { cache: "no-store", credentials: "same-origin", signal: controller.signal });
+      if (response.status === 401 || response.status === 403) {
+        stopped = true;
+        debtSnapshots.clear();
+        onAuthRevoked();
+        return;
+      }
+      if (!response.ok) throw new Error("Demo sync unavailable");
+      const body = await response.json() as { revision?: unknown };
+      if (typeof body.revision !== "string" || !/^[a-f0-9]{64}$/.test(body.revision)) throw new Error("Invalid sync revision");
+      if (revision !== body.revision) {
+        revision = body.revision;
+        pendingFullResync = true;
+        scheduleFlush();
+      }
+      retryAttempt = 0;
+    } catch {
+      retryAttempt += 1;
+    } finally {
+      clearTimeout(timeout);
+      controller = null;
+      if (!disposed && !stopped && !hidden()) timer = setTimeout(() => void poll(), retryAttempt ? jitteredDelay(retryAttempt - 1) : 3000);
+    }
+  };
+  const resume = () => {
+    if (timer) clearTimeout(timer);
+    if (document.visibilityState === "hidden") controller?.abort();
+    else { void poll(); flushPending(); }
+  };
+  const unsubscribeIdle = subscribeActionsIdle(flushPending);
+  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("online", resume);
+  void poll();
+  return () => {
+    disposed = true;
+    controller?.abort();
+    if (timer) clearTimeout(timer);
+    if (flushTimer) clearTimeout(flushTimer);
+    flushTimer = null;
+    pendingFullResync = false;
+    pendingTopics.clear();
+    debtSnapshots.clear();
+    if (activeRouteRefresh === onRouteRefresh) activeRouteRefresh = null;
+    unsubscribeIdle();
+    document.removeEventListener("visibilitychange", resume);
+    window.removeEventListener("online", resume);
   };
 }
 

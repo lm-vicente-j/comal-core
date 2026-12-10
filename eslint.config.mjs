@@ -9,6 +9,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".amplify/**",
+    ".open-next/**",
     "out/**",
     "build/**",
     "ci_results/**",

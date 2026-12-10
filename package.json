@@ -1,14 +1,14 @@
 {
   "name": "comal-core",
-  "version": "1.0.0",
+  "version": "1.1.0-demo.0",
   "private": true,
   "license": "Apache-2.0",
   "engines": {
-    "node": "26.x"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "node scripts/server.mjs --dev",
-    "build": "node scripts/migration-manifest.mjs --check && npx prisma migrate deploy && next build",
+    "build": "node scripts/build.mjs",
     "postinstall": "prisma generate",
     "start": "node scripts/server.mjs",
     "lint": "eslint",
@@ -23,12 +23,18 @@
     "test:adversarial": "vitest run tests/adversarial",
     "test:generated:stress": "node scripts/test-generated.mjs",
     "test:installation": "playwright test --config playwright.installation.config.ts",
-    "migrations:manifest": "node scripts/migration-manifest.mjs --write"
+    "migrations:manifest": "node scripts/migration-manifest.mjs --write",
+    "demo:prepare": "tsx scripts/demo-prepare.ts",
+    "demo:build": "npm run demo:prepare && adapter-nextjs",
+    "demo:migrations": "node scripts/amplify-migrations.mjs --write",
+    "demo:test:e2e": "playwright test --config playwright.demo.config.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@aws-amplifygen3/adapter-nextjs": "1.1.0",
+    "@aws-amplifygen3/db-js": "1.0.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@radix-ui/react-alert-dialog": "^1.2.1",
@@ -95,6 +101,7 @@
     "prisma@7.10.1": true,
     "sharp@0.34.5": true,
     "@prisma/engines@7.10.1": true,
-    "unrs-resolver@1.12.2": true
+    "unrs-resolver@1.12.2": true,
+    "esbuild@0.25.4": true
   }
 }

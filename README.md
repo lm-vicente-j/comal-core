@@ -57,20 +57,23 @@
 - **Live updates:** connected terminals refresh affected views after a change
   is saved. Updates respect each operator's permissions. Dashboard tabs do not
   poll unchanged data and catch up when they reconnect or become visible.
+  Public demo mode synchronizes committed database changes with bounded requests
+  every three seconds while a dashboard is visible.
 
 - **Reporting:** the owner and roles with operational reporting permission can view statistics and filter them by date.
   Export reports as CSV or print them. These features are in beta.
 
 ## Project status
 
-> **Comal Core 1.0.0 is the first stable open-source release.**
+> **Comal Core 1.1.0-demo.0 is the public Amplify demo on the `demo` branch.**
+> Follow the [demo deployment guide](docs/demo.md) to configure hosting and try two devices.
 > Licensed under Apache 2.0.
 > See the [Changelog](CHANGELOG.md) for release history.
 
 The browser must reach a running application server. The server needs PostgreSQL.
 Both services can run locally.
 
-Live updates use one long-running Node.js application process. Reverse proxies
+Without demo mode, live updates use one long-running Node.js application process. Reverse proxies
 must stream `/api/events` without buffering. See
 [deployment limits](docs/realtime.md#deployment-and-operational-limits) before
 running multiple application processes or serverless instances.
@@ -107,7 +110,7 @@ name, followed by `...` for longer names. See the
 <p align="center">
   <img src="https://img.shields.io/badge/Prisma-7.10.1-5A67D8?style=flat-square&amp;logo=prisma&amp;logoColor=white&amp;labelColor=555555" alt="Prisma 7.10.1" height="22">
   <img src="https://img.shields.io/badge/PostgreSQL-16%20%28CI%29-4169E1?style=flat-square&amp;logo=postgresql&amp;logoColor=white&amp;labelColor=555555" alt="PostgreSQL 16 in CI" height="22">
-  <img src="https://img.shields.io/badge/Node.js-26.14.0-339933?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white&amp;labelColor=555555" alt="Node.js 26.14.0" height="22">
+  <img src="https://img.shields.io/badge/Node.js-24.24.0-339933?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white&amp;labelColor=555555" alt="Node.js 24.24.0" height="22">
   <img src="https://img.shields.io/badge/Vitest-5.1.1-6E9F18?style=flat-square&amp;logo=vitest&amp;logoColor=white&amp;labelColor=555555" alt="Vitest 5.1.1" height="22">
   <img src="https://img.shields.io/badge/Playwright-1.65.1-2EAD33?style=flat-square&amp;labelColor=555555" alt="Playwright 1.65.1" height="22">
   <img src="https://img.shields.io/badge/ESLint-9.39.5-4B32C3?style=flat-square&amp;logo=eslint&amp;logoColor=white&amp;labelColor=555555" alt="ESLint 9.39.5" height="22">
@@ -130,7 +133,9 @@ Desktop and mobile views share the same backend.
 
 ## Requirements
 
-- Node.js `26.14.0` LTS, pinned in [`.nvmrc`](.nvmrc) for local development and CI.
+> On the `demo` branch, follow [the Amplify demo guide](docs/demo.md) to deploy and try two devices on one computer.
+
+- Node.js `24.24.0` LTS, pinned in [`.nvmrc`](.nvmrc) for local development and CI.
 - npm and a running PostgreSQL instance with ICU collation support.
 - A dedicated development database and separate databases for tests.
 - Bash and `psql` if you use the optional test database helper.

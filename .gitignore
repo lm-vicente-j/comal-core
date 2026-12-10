@@ -19,6 +19,10 @@
 
 # production
 /build
+/.amplify/
+/.open-next/
+/.secrets/
+/amplify.local.json
 
 # misc
 .DS_Store

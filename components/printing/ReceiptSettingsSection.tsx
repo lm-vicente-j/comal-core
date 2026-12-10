@@ -35,6 +35,8 @@ type Alert = { type: "success" | "error"; message: string };
 
 function mapTestError(code: string | undefined): string {
   switch (code) {
+    case "DEMO_BROWSER_PRINT_ONLY":
+      return "En la demo, usa la impresión del navegador; la impresora de red está deshabilitada.";
     case "PERMISSION_DENIED":
       return "Solo el propietario puede probar la impresora de red.";
     case "PRINTER_NOT_CONFIGURED":

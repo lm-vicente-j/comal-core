@@ -573,7 +573,7 @@ A newer run cancels an older run for the same PR or reference.
 | `CI / Audit`       | `npm audit --audit-level=high`                       | 10 minutes |
 | `CI / E2E`         | `npx prisma migrate deploy`, then `npm run test:e2e` | 60 minutes |
 
-Each job uses Ubuntu 24.04, Node.js `26.14.0` LTS from [`.nvmrc`](../.nvmrc)
+Each job uses Ubuntu 24.04, Node.js `24.24.0` LTS from [`.nvmrc`](../.nvmrc)
 and its bundled npm. Local nvm users select the same version with `nvm use`.
 Each job performs its own
 `npm ci --no-audit --no-fund`, including Prisma client generation. Only npm's

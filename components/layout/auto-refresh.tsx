@@ -9,7 +9,7 @@ import { getRouteRscTopics } from "@/lib/realtime/topics";
 // Maintains one authenticated SSE connection for the dashboard layout and
 // triggers `router.refresh()` only when incoming topics affect the layout or
 // active route Server Components. Client-only paginated lists listen directly.
-export default function AutoRefresh() {
+export default function AutoRefresh({ demo = false }: { demo?: boolean }) {
     const router = useRouter();
     const pathname = usePathname();
     const permissions = usePermissions();
@@ -26,6 +26,7 @@ export default function AutoRefresh() {
 
     useEffect(() => {
         return startRealtimeClient({
+            demo,
             onRouteRefresh: (topics, isResync) => {
                 if (isResync) {
                     router.refresh();
@@ -41,7 +42,7 @@ export default function AutoRefresh() {
                 router.refresh();
             },
         });
-    }, [router]);
+    }, [router, demo]);
 
     return null;
 }

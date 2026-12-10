@@ -7,6 +7,7 @@ import { auth } from '@/lib/auth';
 import JornadaBanner from '@/components/layout/jornada-banner';
 import AutoRefresh from '@/components/layout/auto-refresh';
 import { getCurrentAuthorization } from '@/lib/server-permissions';
+import { demoEnabled } from '@/lib/demo/config';
 
 export default async function DashboardLayout({
   children,
@@ -24,7 +25,8 @@ export default async function DashboardLayout({
   return (
     <PermissionProvider permissions={authorization.permissions}>
     <div className="flex h-dvh flex-col overflow-hidden bg-gray-50 text-gray-900 lg:h-screen">
-      <AutoRefresh />
+      <AutoRefresh demo={demoEnabled()} />
+      {demoEnabled() && <div className="bg-amber-100 px-4 py-1 text-center text-xs text-amber-950">Demo pública · Datos ficticios compartidos · <a className="underline" href="/demo" target="_blank" rel="noopener">Abrir simulador de dos dispositivos</a></div>}
       <Topbar
         userName={staffName}
         mobileJornada={<JornadaBanner role={user?.role} permissions={authorization?.permissions} mobile />}

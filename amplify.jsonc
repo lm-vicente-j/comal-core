@@ -1,0 +1,10 @@
+{
+  "name": "comal-demo",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run demo:prepare && npx --no-install @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "backend": { "auth": { "emailAndPassword": { "enabled": false } } },
+  "env": { "production": {}, "preview": {} }
+}

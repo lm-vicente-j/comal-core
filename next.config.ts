@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { canonicalOrigin } from "./lib/canonical-origin.mjs";
+import { demoEnabled } from "./lib/demo/config";
 
 function developmentOrigins(): string[] {
   if (process.env.NODE_ENV !== "development") return [];
@@ -14,7 +15,7 @@ const securityHeaders = [
   },
   {
     key: "X-Frame-Options",
-    value: "DENY",
+    value: demoEnabled() ? "SAMEORIGIN" : "DENY",
   },
   {
     key: "X-Content-Type-Options",

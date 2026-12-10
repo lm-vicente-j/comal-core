@@ -1,12 +1,14 @@
 import { PrismaClient } from '../app/generated/prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { runtimePoolOptions } from './database-pool'
+import { amplifyDatabaseEnabled } from './demo/config'
+import { AmplifyPrismaPg } from './amplify-database'
 
 const globalForPrisma = global as unknown as {
     prisma: PrismaClient
 }
 
-const adapter = new PrismaPg({
+const adapter = amplifyDatabaseEnabled() ? new AmplifyPrismaPg() : new PrismaPg({
   // Serverless against a transaction pooler (e.g. Supabase's :6543), which
   // absorbs far more clients than a direct connection would. A small pool
   // per instance lets parallel queries (the POS page loads in one

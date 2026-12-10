@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { demoEnabled } from "@/lib/demo/config";
 import { auth } from "@/lib/auth";
 import { canCurrentUser } from "@/lib/server-permissions";
 import { actionFail, actionOk, type ActionResult } from "@/lib/action-result";
@@ -27,6 +28,7 @@ import {
 export async function printPosReceiptNetworkAction(
   input: unknown,
 ): Promise<ActionResult<{ printedAt: string; bytesSent: number }>> {
+  if (demoEnabled()) return actionFail("DEMO_BROWSER_PRINT_ONLY");
   const session = await auth();
   if (!session?.user) return actionFail("UNAUTHORIZED");
   if (!(await canCurrentUser("sales.create"))) return actionFail("FORBIDDEN");
@@ -220,6 +222,7 @@ export async function printPosReceiptNetworkAction(
 export async function testNetworkPrinterAction(): Promise<
   ActionResult<{ printedAt: string; bytesSent: number }>
 > {
+  if (demoEnabled()) return actionFail("DEMO_BROWSER_PRINT_ONLY");
   const session = await auth();
   if (session?.user?.role !== "ADMIN") {
     return actionFail("PERMISSION_DENIED");

@@ -4,6 +4,7 @@ import { deploymentResponse } from "@/lib/deployment-response";
 import { absoluteUrl, canonicalOrigin, canonicalRequestHeaders, requestOriginStatus } from "@/lib/canonical-origin";
 import { isUserRole } from "@/lib/auth-types";
 import { canAccessRoute } from "@/lib/permissions";
+import { demoEnabled } from "@/lib/demo/config";
 
 function forward(request: NextRequest) {
   if (requestOriginStatus(request.headers, request.nextUrl.protocol) !== 200) return NextResponse.next();
@@ -11,8 +12,10 @@ function forward(request: NextRequest) {
 }
 
 async function intercept(request: NextRequest) {
+  if (request.nextUrl.pathname === "/demo" && !demoEnabled()) return new NextResponse(null, { status: 404 });
   const unavailable = await deploymentResponse(request);
   if (unavailable) return unavailable;
+  if (demoEnabled() && request.nextUrl.pathname === "/demo") return forward(request);
   if (request.nextUrl.pathname === "/login" || request.nextUrl.pathname.startsWith("/api/")) return forward(request);
   const session = await auth();
   if (!session?.user || !isUserRole(session.user.role)) return NextResponse.redirect(absoluteUrl("/login"));

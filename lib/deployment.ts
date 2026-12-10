@@ -7,6 +7,7 @@ import { databaseUrl } from "./database-env";
 import { canonicalOrigin, trustHost, validateRequestOrigin } from "./canonical-origin";
 import { hasBusinessData, installationSecret } from "./installation";
 import migrationManifest from "./migration-manifest.json";
+import { amplifyDatabaseEnabled } from "./demo/config";
 
 export type DeploymentState = "NOT_CONFIGURED" | "READY_FOR_ADMIN_SETUP" | "READY_FOR_LOGIN";
 export interface DeploymentCheck { id: string; ok: boolean; message: string }
@@ -49,7 +50,7 @@ export async function getDeploymentStatus(requestHeaders?: Headers, protocol?: s
     check("request", valid, "Verifica que el host, puerto y protocolo públicos y las cabeceras del proxy coincidan con AUTH_URL.");
   }
   let connected = false;
-  if (databaseUrl()) {
+  if (databaseUrl() || amplifyDatabaseEnabled()) {
     try { await prisma.$queryRaw`SELECT 1`; connected = true; } catch { /* never return SQL or connection strings */ }
   }
   check("database", connected, "Verifica la conexión de runtime y la disponibilidad de la base de datos.");

@@ -1,7 +1,7 @@
 # Getting started
 
 Use this guide to run Comal Core locally. You need npm, PostgreSQL with ICU
-collation support and Node.js `26.14.0` LTS, pinned in [`.nvmrc`](../.nvmrc).
+collation support and Node.js `24.24.0` LTS, pinned in [`.nvmrc`](../.nvmrc).
 If you use nvm, run `nvm install` and `nvm use` from the repository root.
 
 For a production build, use [Deployment](deploy.md). For database fields and
